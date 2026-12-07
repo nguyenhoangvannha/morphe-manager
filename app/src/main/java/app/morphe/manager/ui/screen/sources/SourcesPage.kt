@@ -132,7 +132,7 @@ fun SourcesPage(
                     onSourceAdded()
                 },
                 onAddCatalogSource = { url ->
-                    homeViewModel.addSources(listOf(url), NewSourceOptions())
+                    homeViewModel.sources.addSources(listOf(url), NewSourceOptions())
                     onSourceAdded()
                 },
                 onPickFiles = { openBundlePicker() },
