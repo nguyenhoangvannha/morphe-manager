@@ -11,6 +11,7 @@
 package app.morphe.manager.patcher.patch
 
 import app.morphe.manager.util.PatchSelection
+import app.morphe.patcher.patch.FormFactor
 
 /**
  * A base class for storing [PatchBundle] metadata.
@@ -69,15 +70,33 @@ sealed class PatchBundleInfo {
         override val patches: List<PatchInfo>,
         // Version of morphe-patcher required by this bundle, from Patcher-Version manifest attribute.
         // Null if the bundle was built before this field was introduced
-        val patcherVersion: String? = null
+        val patcherVersion: String? = null,
+        /** Whether the bundle was built for a newer patcher than the one in this app. */
+        val requiresNewerPatcher: Boolean = false
     ) : PatchBundleInfo() {
         /**
          * Create a [PatchBundleInfo.Scoped] that only contains information about patches that are relevant for a specific [packageName].
+         *
+         * @param apkFormFactor The build of [packageName] the patches are for, see [PatchInfo.narrowedTo].
+         *   Null keeps the patches of every build, and so does a source that does not split the
+         *   app into builds, see [splitsBuildsOf].
          */
-        fun forPackage(packageName: String, version: String?, versionCode: Long? = null): Scoped {
-            val forThisPackage = patches.filter { it.compatibleWith(packageName) }
+        fun forPackage(
+            packageName: String,
+            version: String?,
+            versionCode: Long? = null,
+            apkFormFactor: FormFactor? = null
+        ): Scoped {
+            val formFactor = apkFormFactor?.takeIf { patches.splitsBuildsOf(packageName) }
+            val narrowed = patches.map { if (formFactor == null) it else it.narrowedTo(packageName, formFactor) }
+            val forThisPackage = narrowed.filter { it.compatibleWith(packageName) }
             // Selections are stored per app, so a name only has to be unique within this list
             val keys = uniqueNames(forThisPackage)
+            val otherBuildPatches = patches
+                .filterIndexed { index, patch ->
+                    patch.compatibleWith(packageName) && !narrowed[index].compatibleWith(packageName)
+                }
+                .mapTo(mutableSetOf()) { it.name } - keys.toSet()
             val relevantPatches = forThisPackage.mapIndexed { index, patch ->
                 if (keys[index] == patch.name) patch else patch.copy(name = keys[index])
             }
@@ -128,7 +147,8 @@ sealed class PatchBundleInfo {
                 apkFileType = apkFileType,
                 displayName = displayName,
                 signatures = signaturesAcc.takeIf { it.isNotEmpty() },
-                patcherVersion = patcherVersion
+                formFactor = formFactor,
+                otherBuildPatches = otherBuildPatches
             )
         }
     }
@@ -146,6 +166,9 @@ sealed class PatchBundleInfo {
      * @param apkFileType The preferred/required APK file type declared in the bundle, or null.
      * @param displayName The app display name declared in the patch bundle (e.g. "YouTube"), or null.
      * @param signatures Valid SHA-256 signing fingerprints of the original app, or null if not declared.
+     * @param formFactor The build of the app the patches were narrowed to, or null when they cover every build.
+     * @param otherBuildPatches Patches of the app that narrowing left out as another build's. What
+     *   the user saved for them stays saved, see [app.morphe.manager.domain.selection.SavedPatchConfiguration].
      * @see [PatchBundleInfo.Global.forPackage]
      * @see [PatchBundleInfo]
      */
@@ -164,7 +187,8 @@ sealed class PatchBundleInfo {
         val apkFileType: app.morphe.patcher.patch.ApkFileType? = null,
         val displayName: String? = null,
         val signatures: Set<String>? = null,
-        val patcherVersion: String? = null // Propagated from Global.patcherVersion
+        val formFactor: FormFactor? = null,
+        val otherBuildPatches: Set<String> = emptySet()
     ) : PatchBundleInfo() {
         /**
          * Whether the source stands behind the version it was scoped to: one marking it
@@ -202,6 +226,14 @@ sealed class PatchBundleInfo {
             bundle.uid to patches
         }
 
+        /** Per source, every patch it offers, the snapshot a run records as seen. */
+        fun Iterable<Scoped>.patchNamesByUid(): Map<Int, Set<String>> =
+            associate { bundle -> bundle.uid to bundle.patches.mapTo(mutableSetOf()) { it.name } }
+
+        /** Per source, the [Scoped.otherBuildPatches] a run for this build saves nothing over. */
+        fun Iterable<Scoped>.otherBuildPatchesByUid(): Map<Int, Set<String>> =
+            associate { it.uid to it.otherBuildPatches }.filterValues { it.isNotEmpty() }
+
         /**
          * The sources contributing to a run by default: those standing behind the APK's version,
          * see [Scoped.offersVersion], and [chosenUid] whatever it says. When none does, the user
@@ -225,6 +257,15 @@ class VersionSupport(bundles: List<PatchBundleInfo.Scoped>) {
 
     /** Whether any patch could be applied at all, the version aside. */
     val hasPatches = supporting.isNotEmpty() || isMismatch || bundles.any { it.universal.isNotEmpty() }
+
+    /**
+     * The build of the APK when the sources have patches only for other builds of the app.
+     * Null whenever [hasPatches], or when they have none for any build.
+     */
+    val missingBuild: FormFactor? =
+        if (hasPatches) null else bundles.firstNotNullOfOrNull { bundle ->
+            bundle.formFactor?.takeIf { bundle.otherBuildPatches.isNotEmpty() }
+        }
 
     /** Sources marking the version experimental, none once one supports it as stable. */
     val experimentalUids: Set<Int> = when {

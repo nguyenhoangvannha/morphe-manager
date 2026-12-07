@@ -53,7 +53,6 @@ import app.morphe.manager.ui.viewmodel.*
 import app.morphe.manager.util.*
 import com.composables.icons.materialsymbols.MaterialSymbols
 import com.composables.icons.materialsymbols.rounded.*
-import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
@@ -71,8 +70,6 @@ fun HomeDialogs(
     patchesItem: MutableState<HomeAppItem?>,
     settingsNavigation: SettingsNavigation
 ) {
-    val scope = rememberCoroutineScope()
-    val messages = koinInject<UserMessages>()
     val flow = homeViewModel.patchFlow
 
     // APK selection processing overlay - blocks interaction while APK is loaded/validated in background
@@ -99,7 +96,7 @@ fun HomeDialogs(
     }
 
     // Deep link: Add source confirmation dialog
-    DialogHost(target = homeViewModel.deepLinkPendingSource) { source ->
+    DialogHost(target = homeViewModel.sources.deepLinkPendingSource) { source ->
         val sourceMuteRepository: SourceMuteRepository = koinInject()
         val appMetadata by homeViewModel.patchBundleRepository.allAppMetadata.collectAsStateWithLifecycle()
         val keptFrom by sourceMuteRepository.mutedSources.collectAsStateWithLifecycle(emptyMap())
@@ -118,63 +115,37 @@ fun HomeDialogs(
             appGradientColors = app?.let { appMetadata[it.packageName]?.gradientColors },
             isAdded = existingUid != null,
             isAppLeftOut = app != null && existingUid != null && existingUid in keptFrom[app.packageName].orEmpty(),
-            onConfirm = homeViewModel::confirmDeepLinkSource,
-            onDismiss = { homeViewModel.dismissDeepLinkSource() }
+            onConfirm = homeViewModel.sources::confirmDeepLinkSource,
+            onDismiss = { homeViewModel.sources.dismissDeepLinkSource() }
         )
     }
 
     // .mpp file opened from file manager: Add or update bundle confirmation dialog
-    DialogHost(target = homeViewModel.pendingMpp) { pending ->
+    DialogHost(target = homeViewModel.sources.pendingMpp) { pending ->
         MppImportDialog(
             manifest = pending.manifest,
             fileName = pending.fileName,
             check = pending.check,
-            onConfirm = homeViewModel::confirmMppImport,
-            onDismiss = { homeViewModel.dismissMppImport() }
+            onConfirm = homeViewModel.sources::confirmMppImport,
+            onDismiss = { homeViewModel.sources.dismissMppImport() }
         )
     }
 
     // App list of a source just added with "Choose apps" on
     val sources by homeViewModel.patchBundleRepository.sources.collectAsStateWithLifecycle()
-    DialogHost(target = sources.firstOrNull { it.uid == homeViewModel.sourceAppsDialogUid }) { source ->
+    DialogHost(target = sources.firstOrNull { it.uid == homeViewModel.sources.sourceAppsDialogUid }) { source ->
         SourceAppsDialog(
-            onDismissRequest = homeViewModel::dismissSourceApps,
+            onDismissRequest = homeViewModel.sources::dismissSourceApps,
             src = source
         )
     }
 
     // Rename bundle dialog
-    DialogHost(target = homeViewModel.bundleToRename?.takeIf { homeViewModel.showRenameBundleDialog }) { bundle ->
-        val duplicateNameError = stringResource(R.string.sources_dialog_duplicate_name_error)
-        val missingBundleError = stringResource(R.string.sources_dialog_missing_error)
-
+    DialogHost(target = homeViewModel.sources.bundleToRename?.takeIf { homeViewModel.sources.showRenameBundleDialog }) { bundle ->
         RenameBundleDialog(
             initialValue = bundle.displayTitle,
-            onDismissRequest = {
-                homeViewModel.showRenameBundleDialog = false
-                homeViewModel.bundleToRename = null
-            },
-            onConfirm = { value ->
-                scope.launch {
-                    val result = homeViewModel.patchBundleRepository.setDisplayName(
-                        bundle.uid,
-                        value.trim().ifEmpty { null }
-                    )
-                    when (result) {
-                        PatchBundleRepository.DisplayNameUpdateResult.SUCCESS,
-                        PatchBundleRepository.DisplayNameUpdateResult.NO_CHANGE -> {
-                            homeViewModel.showRenameBundleDialog = false
-                            homeViewModel.bundleToRename = null
-                        }
-                        PatchBundleRepository.DisplayNameUpdateResult.DUPLICATE -> {
-                            messages.show(duplicateNameError)
-                        }
-                        PatchBundleRepository.DisplayNameUpdateResult.NOT_FOUND -> {
-                            messages.show(missingBundleError)
-                        }
-                    }
-                }
-            }
+            onDismissRequest = homeViewModel.sources::dismissRenameBundle,
+            onConfirm = homeViewModel.sources::renameBundle
         )
     }
 
@@ -308,7 +279,8 @@ private fun DialogHostScope.PatchFlowDialog(
                 onDismiss = flow::backFromApkSource,
                 onOpenFilePicker = storagePickerLauncher,
                 // Only universal patches, with no package of their own, can take any installed app
-                onUseInstalledApp = if (session.packageName == null) flow::loadInstalledAppsForPicker else null
+                onUseInstalledApp = if (session.packageName == null) flow::loadInstalledAppsForPicker else null,
+                downloadedApk = flow.downloadedApk
             )
         }
 
@@ -365,8 +337,7 @@ private fun DialogHostScope.PatchFlowDialog(
 
         // Shown when the APK is not signed by the expected certificate
         is HomeDialog.InvalidSignature -> InvalidSignatureDialog(
-            appName = dialog.state.appName,
-            packageName = dialog.state.packageName,
+            state = dialog.state,
             onPickAnother = storagePickerLauncher,
             onProceed = flow::proceedIgnoringSignature,
             onDismiss = dismiss

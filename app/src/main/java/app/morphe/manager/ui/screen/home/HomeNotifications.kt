@@ -11,9 +11,10 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -31,12 +32,12 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -92,12 +93,18 @@ private fun revisionOf(subjects: Collection<Any>) = subjects.map(Any::toString).
 @Immutable
 data class BatchQueueAlertState(val run: BatchRunState?, val saved: SavedBatchQueue?, val onShow: () -> Unit)
 
+/** Apps a rebuild would update, and whether none of them needs a newer app version. */
+@Immutable
+data class RepatchAlertState(val alert: AlertState, val patchesOnly: Boolean)
+
 /** Transient state driving the bundle update alert, from its progress to how it ended. */
 @Immutable
 data class BundleUpdateState(
     val visible: Boolean,
     val status: BundleUpdateStatus,
-    val progress: PatchBundleRepository.BundleUpdateProgress?
+    val progress: PatchBundleRepository.BundleUpdateProgress?,
+    /** Whether a download is held up by the device being offline. */
+    val waitingForNetwork: Boolean
 )
 
 /** Aggregate of all notification-strip inputs, grouped by alert. */
@@ -109,7 +116,7 @@ data class HomeNotificationsUi(
     val blockedSources: AlertState,
     val metadataErrors: AlertState,
     val sourceUpdates: AlertState,
-    val repatchAvailable: AlertState,
+    val repatchAvailable: RepatchAlertState,
     val batchQueue: BatchQueueAlertState,
     val bundleUpdate: BundleUpdateState
 )
@@ -272,15 +279,9 @@ fun NotificationsOverlay(
             },
             {
                 // Over the cards peeking out under the top one, so a tap there unfolds the stack
-                // rather than opening whichever card it lands on. Left out of what a screen reader
-                // goes through, which unfolds the stack from the chip offering the same
-                Box(
-                    modifier = Modifier
-                        .clearAndSetSemantics {}
-                        .clickable(interactionSource = null, indication = null) {
-                            foldTo(StackFold.Unfolded)
-                        }
-                )
+                // rather than opening whichever card it lands on. A touch gesture alone, as a screen
+                // reader and a remote unfold the stack from the chip offering the same
+                Box(modifier = Modifier.pointerInput(Unit) { detectTapGestures { foldTo(StackFold.Unfolded) } })
             },
             {
                 AlertStackControls(
@@ -475,6 +476,12 @@ private fun homeAlerts(notifications: HomeNotificationsUi): List<HomeAlert> {
     val batchSucceeded = (batchRun?.succeeded ?: 0) > 0
     val queued = notifications.batchQueue.saved?.queued.orEmpty()
     val repatch = notifications.repatchAvailable
+    // Beside a waiting queue the update alert only counts the apps a tap would add to it
+    val (repatchTitle, repatchSubtitle) = if (queued.isEmpty()) {
+        R.plurals.repatch_available_count to R.string.home_repatch_available_subtitle
+    } else {
+        R.plurals.repatch_available_more_count to R.string.home_repatch_available_add_subtitle
+    }
     val bundleUpdate = notifications.bundleUpdate
 
     return listOf(
@@ -487,7 +494,11 @@ private fun homeAlerts(notifications: HomeNotificationsUi): List<HomeAlert> {
             passing = true,
             ongoing = bundleUpdate.status == BundleUpdateStatus.Updating
         ) {
-            BundleUpdateCard(status = bundleUpdate.status, progress = bundleUpdate.progress)
+            BundleUpdateCard(
+                status = bundleUpdate.status,
+                progress = bundleUpdate.progress,
+                waitingForNetwork = bundleUpdate.waitingForNetwork
+            )
         },
         // Blocked source alert takes priority and cannot be dismissed while the block persists
         alert(
@@ -582,10 +593,11 @@ private fun homeAlerts(notifications: HomeNotificationsUi): List<HomeAlert> {
             ),
             onClick = notifications.batchQueue.onShow
         ),
+        // Neutral, as it holds the user's own picks rather than news
         alert(
             key = "batch_queued",
             visible = queued.isNotEmpty() && !batchRunning && !batchFinished,
-            tone = SemanticTone.Primary,
+            tone = SemanticTone.Neutral,
             icon = MaterialSymbols.Rounded.Playlist_add.autoMirrored,
             title = pluralStringResource(R.plurals.batch_queue_pending_count, queued.size, queued.size.toString()),
             subtitle = stringResource(R.string.batch_queue_pending_subtitle),
@@ -598,13 +610,13 @@ private fun homeAlerts(notifications: HomeNotificationsUi): List<HomeAlert> {
         // While a queue is patching or awaiting review, its own alert stands in for this one
         alert(
             key = "repatch_available",
-            visible = repatch.visible && !batchRunning && !batchFinished,
+            visible = repatch.alert.visible && !batchRunning && !batchFinished,
             tone = SemanticTone.Primary,
-            icon = MaterialSymbols.Rounded.Auto_fix_high,
-            title = pluralStringResource(R.plurals.repatch_available_count, repatch.count, repatch.count.toString()),
-            subtitle = stringResource(R.string.home_repatch_available_subtitle),
-            onClick = repatch.onShow,
-            revision = repatch.revision,
+            icon = if (repatch.patchesOnly) AppStateIcons.NewerPatches else AppStateIcons.NewerVersion,
+            title = pluralStringResource(repatchTitle, repatch.alert.count, repatch.alert.count.toString()),
+            subtitle = stringResource(repatchSubtitle),
+            onClick = repatch.alert.onShow,
+            revision = repatch.alert.revision,
             remembered = true
         )
     )
@@ -776,7 +788,8 @@ private val BundleUpdateStatus.tone: SemanticTone
 @Composable
 private fun BundleUpdateCard(
     status: BundleUpdateStatus,
-    progress: PatchBundleRepository.BundleUpdateProgress?
+    progress: PatchBundleRepository.BundleUpdateProgress?,
+    waitingForNetwork: Boolean
 ) {
     val sourcesByUid = rememberSourcesByUid()
 
@@ -802,7 +815,10 @@ private fun BundleUpdateCard(
     // One line names the source at work and how much of it has arrived, while the badge carries
     // how far along the whole update is: its share, or how many sources are done when several run
     val activeName = progress?.activeNames?.firstOrNull() ?: progress?.currentBundleName
-    val arrived = progress?.takeIf { isDownloading }?.let {
+    // A download held up by the device being offline says so instead of a stalled size
+    val arrived = if (waitingForNetwork) {
+        stringResource(R.string.download_waiting_for_network)
+    } else progress?.takeIf { isDownloading }?.let {
         stringResource(
             R.string.manager_update_progress_size,
             formatMegabytes(it.bytesRead),
@@ -1027,10 +1043,10 @@ private fun StatusDisc(icon: ImageVector, tone: SemanticTone) {
  */
 @Composable
 private fun ProgressRing(progress: Float?, content: @Composable () -> Unit) {
-    // Eased, since the share arrives in steps as the download reports back
+    // Eased, since the share arrives in steps. A spring keeps pace where a tween restarts slow
     val animated by animateFloatAsState(
         targetValue = progress ?: 0f,
-        animationSpec = tween(Defaults.ANIMATION_DURATION),
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = 0.001f),
         label = "statusRingProgress"
     )
 

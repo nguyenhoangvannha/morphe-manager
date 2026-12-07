@@ -5,6 +5,7 @@
 
 package app.morphe.manager.ui.screen.home
 
+import android.content.res.Resources
 import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.morphe.manager.R
@@ -34,10 +35,33 @@ internal object AppStateIcons {
 /** How an app's card and details name and draw the device the app is built for. */
 internal class FormFactorMark(@StringRes val label: Int, val icon: ImageVector)
 
-/** The mark of a device other than a phone, null for a phone app or one any device runs. */
-internal fun FormFactor?.mark(): FormFactorMark? = when (this) {
+/**
+ * The marks of the devices an app has a build for. A phone app is left unmarked, unless the same
+ * package has a build for another device too, when the phone is named beside it so the card does
+ * not pass for that device alone. An [installed] build of such a package is named alone, the phone
+ * included, as it is the only one the install stands for.
+ */
+internal fun Set<FormFactor>.marks(installed: FormFactor? = null): List<FormFactorMark> {
+    if (installed != null && size > 1) return listOf(installed.mark())
+    if (this == setOf(FormFactor.MOBILE)) return emptyList()
+    return sorted().map { it.mark() }
+}
+
+/** How a single device is named and drawn, the phone included. */
+/**
+ * [other] naming this build, or [phone] for a phone build, which reads as "the phone build"
+ * rather than with the capitalized label of its mark.
+ */
+internal fun FormFactor.buildText(resources: Resources, @StringRes phone: Int, @StringRes other: Int): String =
+    if (this == FormFactor.MOBILE) {
+        resources.getString(phone)
+    } else {
+        resources.getString(other, resources.getString(mark().label))
+    }
+
+internal fun FormFactor.mark(): FormFactorMark = when (this) {
+    FormFactor.MOBILE -> FormFactorMark(R.string.form_factor_mobile, MaterialSymbols.Rounded.Phone_android)
     FormFactor.TV -> FormFactorMark(R.string.form_factor_tv, MaterialSymbols.Rounded.Tv)
     FormFactor.WEARABLE -> FormFactorMark(R.string.form_factor_wearable, MaterialSymbols.Rounded.Watch)
     FormFactor.AUTOMOTIVE -> FormFactorMark(R.string.form_factor_automotive, MaterialSymbols.Rounded.Directions_car)
-    FormFactor.MOBILE, null -> null
 }

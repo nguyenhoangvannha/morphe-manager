@@ -39,6 +39,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -49,7 +50,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.morphe.manager.R
 import app.morphe.manager.data.room.apps.installed.*
 import app.morphe.manager.domain.bundles.AppVersionStatus
-import app.morphe.manager.domain.bundles.RemotePatchBundle
 import app.morphe.manager.domain.bundles.versionStatus
 import app.morphe.manager.domain.links.AppLinksStatus
 import app.morphe.manager.patcher.patch.PatchInfo
@@ -65,6 +65,7 @@ import app.morphe.manager.ui.viewmodel.SettingsViewModel
 import app.morphe.manager.ui.viewmodel.labelRes
 import app.morphe.manager.util.*
 import app.morphe.manager.util.isRtl
+import app.morphe.patcher.patch.FormFactor
 import com.composables.icons.materialsymbols.MaterialSymbols
 import com.composables.icons.materialsymbols.rounded.*
 import kotlinx.coroutines.launch
@@ -94,7 +95,6 @@ fun resolveAppliedBundleAttribution(
     sourceTitle: String?,
     bundleName: String?,
     bundleVersion: String?,
-    storedVersion: String?,
     recorded: SelectionPayload.BundleSelection?,
     fallbackTitle: String
 ): AppliedBundleAttribution = AppliedBundleAttribution(
@@ -102,8 +102,7 @@ fun resolveAppliedBundleAttribution(
         ?: bundleName?.takeUnless { it.isBlank() }
         ?: recorded?.bundleName?.takeUnless { it.isBlank() }
         ?: fallbackTitle,
-    version = storedVersion?.takeUnless { it.isBlank() }
-        ?: recorded?.bundleVersion?.takeUnless { it.isBlank() }
+    version = recorded?.bundleVersion?.takeUnless { it.isBlank() }
         ?: bundleVersion?.takeUnless { it.isBlank() }
 )
 
@@ -149,6 +148,7 @@ fun DialogHostScope.InstalledAppInfoDialog(
     // package the sources know it as, which is the original one for a build that was renamed.
     val catalogPackageName = installedApp?.originalPackageName ?: packageName
     val supportedVersion by viewModel.supportedVersion.collectAsStateWithLifecycle()
+    val installedFormFactor by viewModel.installedFormFactor.collectAsStateWithLifecycle()
     val ignoredVersions by homeViewModel.apps.ignoredAppVersions.collectAsStateWithLifecycle()
     val ignoredVersion = ignoredVersions[catalogPackageName]
     val installedVersionStatus = remember(supportedVersion, ignoredVersion, appInfo, installedApp) {
@@ -213,23 +213,13 @@ fun DialogHostScope.InstalledAppInfoDialog(
     // Bundle data
     val sources by homeViewModel.patchBundleRepository.sources.collectAsStateWithLifecycle()
     val appliedBundles by viewModel.appliedBundles.collectAsStateWithLifecycle()
-    // Only a remote source has a changelog. The one carrying a pending update is read from the
-    // version the app was patched with, any other from its current release
-    val changelogUids = appliedBundles.map { it.uid }.filter { uid -> sources.any { it.uid == uid && it is RemotePatchBundle } }
-    val changelogUid = appUpdate?.bundleUid?.takeIf { it in changelogUids } ?: changelogUids.firstOrNull()
-    val onShowChangelog: (() -> Unit)? = changelogUid?.let { uid ->
-        {
-            scope.launch {
-                changelogRequest.value = BundleChangelogRequest(
-                    bundleUid = uid,
-                    sinceVersion = appUpdate?.takeIf { it.bundleUid == uid }?.patchedWithVersion,
-                    subject = installedApp?.let { homeViewModel.apps.changelogSubject(it, uid) }
-                )
-            }
-        }
+    val appChangelogs by homeViewModel.apps.appChangelogs.collectAsStateWithLifecycle()
+    val appChangelog = appChangelogs[packageName]
+    val onShowChangelog: (() -> Unit)? = appChangelog?.let { changelog ->
+        { scope.launch { changelogRequest.value = homeViewModel.apps.changelogRequest(changelog) } }
     }
     // The rebuild banner reads out the notes of the update it offers, so the info row leaves them to it
-    val updateChangelog = onShowChangelog?.takeIf { showsRebuildBanner && appUpdate?.bundleUid == changelogUid }
+    val updateChangelog = onShowChangelog?.takeIf { showsRebuildBanner && appChangelog.update != null }
     val bundlesUsedSummary by viewModel.bundlesUsedSummary.collectAsStateWithLifecycle()
     val availablePatches by viewModel.availablePatches.collectAsStateWithLifecycle()
 
@@ -368,10 +358,14 @@ fun DialogHostScope.InstalledAppInfoDialog(
         DialogHost(target = signatureConflict.value) { conflict ->
             SignatureConflictDialog(
                 title = stringResource(R.string.patcher_conflict_title),
-                message = stringResource(R.string.patcher_conflict_subtitle),
-                onUninstall = {
-                    signatureConflict.value = null
-                    installViewModel.requestUninstall(conflict.packageName, installAfterUninstall = true)
+                message = conflict.hint(R.string.patcher_conflict_subtitle).let { stringResource(it.res, *it.args.toTypedArray()) },
+                onUninstall = if (conflict.canUninstall) {
+                    {
+                        signatureConflict.value = null
+                        installViewModel.requestUninstall(conflict.packageName, installAfterUninstall = true)
+                    }
+                } else {
+                    null
                 },
                 onDismiss = {
                     signatureConflict.value = null
@@ -447,7 +441,7 @@ fun DialogHostScope.InstalledAppInfoDialog(
                 subtitle = stringResource(R.string.app_links_title),
                 actions = controls.actions
             ) {
-                AppLinksContent(status = status, controls = controls, accentColor = infoAccentColor)
+                AppLinksContent(status = status, controls = controls)
             }
         }
     }
@@ -539,7 +533,6 @@ fun DialogHostScope.InstalledAppInfoDialog(
                     versionAhead = versionAhead,
                     entered = entered.value,
                     staggerIndex = 1,
-                    accentColor = infoAccentColor,
                     mountRestore = mountRestore,
                     onPatch = { onRepatch(app) },
                     onShowUpdateChangelog = updateChangelog,
@@ -559,8 +552,7 @@ fun DialogHostScope.InstalledAppInfoDialog(
                         installedApkAbis = viewModel.installedApkAbis,
                         onShowPatches = { page = InfoPage.AppliedPatches },
                         onShowChangelog = onShowChangelog.takeIf { updateChangelog == null },
-                        onOpenAppLinks = { page = InfoPage.AppLinks },
-                        accentColor = infoAccentColor
+                        onOpenAppLinks = { page = InfoPage.AppLinks }
                     )
                 }
             }
@@ -640,7 +632,8 @@ fun DialogHostScope.InstalledAppInfoDialog(
                     packageName = packageName,
                     appLabel = appLabel,
                     accentColor = infoAccentColor,
-                    pageSubtitle = subpage?.subtitle
+                    pageSubtitle = subpage?.subtitle,
+                    installedFormFactor = installedFormFactor
                 )
             }
         },
@@ -728,11 +721,13 @@ private fun InstalledAppHeader(
     packageName: String,
     appLabel: String,
     accentColor: Color,
-    pageSubtitle: String?
+    pageSubtitle: String?,
+    installedFormFactor: FormFactor?
 ) {
     val relativeTime = remember(installedApp.patchedAt) { installedApp.patchedAt?.let { getRelativeTimeString(it) } }
     // The home card marks it by its glyph alone, so the details name it in full
-    val formFactorMark = rememberAppMetadata()[installedApp.originalPackageName]?.formFactor.mark()
+    val formFactorMarks = rememberAppMetadata()[installedApp.originalPackageName]?.formFactors.orEmpty()
+        .marks(installedFormFactor)
 
     // What the install is, then when it was made. The clone and device chips sit between them:
     // they qualify the install the same way its type does, rather than dating it
@@ -741,12 +736,12 @@ private fun InstalledAppHeader(
         if (installedApp.isClone) {
             add(AppStateIcons.Clone to stringResource(R.string.clone))
         }
-        formFactorMark?.let { add(it.icon to stringResource(it.label)) }
+        formFactorMarks.forEach { add(it.icon to stringResource(it.label)) }
         relativeTime?.let { add(MaterialSymbols.Rounded.Schedule to it) }
     }
     val badges = @Composable {
         installBadges.forEach { (icon, label) ->
-            AppAccentBadge(text = label, accentColor = accentColor, icon = icon)
+            AppAccentBadge(text = label, icon = icon)
         }
     }
 
@@ -766,7 +761,6 @@ private fun InstalledAppHeader(
         },
         title = appLabel,
         subtitle = pageSubtitle ?: (appInfo?.versionName ?: installedApp.version).withVersionPrefix(),
-        accentColor = accentColor,
         // Wraps rather than clips: a clone carries a chip more than other installs do
         badges = if (pageSubtitle != null) null else { { badges() } },
         alwaysShowBand = true
@@ -785,7 +779,6 @@ private fun InstalledAppBanners(
     versionAhead: AppVersionStatus?,
     entered: Boolean,
     staggerIndex: Int,
-    accentColor: Color,
     mountRestore: MountRestore?,
     onPatch: () -> Unit,
     onShowUpdateChangelog: (() -> Unit)?,
@@ -813,7 +806,6 @@ private fun InstalledAppBanners(
                 title = stringResource(R.string.home_app_info_app_deleted_warning),
                 description = stringResource(R.string.home_app_info_app_deleted_description),
                 action = patchAction,
-                accentColor = accentColor,
                 isError = true
             )
         }
@@ -841,7 +833,6 @@ private fun InstalledAppBanners(
                         isLoading = it.isRunning
                     )
                 } ?: patchAction,
-                accentColor = accentColor,
                 // Back to the patched version for a restore, else the version patching again reaches
                 versions = mountRestore?.versions ?: versionAhead?.versions,
                 versionsReadOutRes = if (mountRestore != null) R.string.home_app_info_version_restore
@@ -896,7 +887,6 @@ private fun InstalledAppBanners(
                 ),
                 versions = versionBehind?.versions,
                 action = patchAction,
-                accentColor = accentColor,
                 isError = false,
                 secondaryActions = listOfNotNull(
                     onShowUpdateChangelog?.let {
@@ -931,7 +921,6 @@ private fun InstalledAppBanners(
                     icon = MaterialSymbols.Rounded.Link,
                     onClick = onOpenAppLinks
                 ),
-                accentColor = accentColor,
                 secondaryActions = listOf(
                     ActionItem(
                         text = stringResource(R.string.ignore),
@@ -989,17 +978,22 @@ private fun VersionTransition(
     modifier: Modifier = Modifier
 ) {
     val (from, to) = versions
+    val rtl = isRtl()
     // Points the way the language runs, so the move reads forwards in Arabic and Hebrew too
-    val arrow = if (isRtl()) "←" else "→"
+    val arrow = if (rtl) "←" else "→"
     val readOut = stringResource(readOutRes, from, to)
 
     Text(
+        // Each version is isolated and the line runs the layout's way, since a line opening with a
+        // Latin version would otherwise be laid out left to right with the versions in LTR order
         text = buildAnnotatedString {
-            withStyle(SpanStyle(color = contentColor.copy(alpha = 0.75f))) { append(from) }
+            withStyle(SpanStyle(color = contentColor.copy(alpha = 0.75f))) { append(from.isolateLtr()) }
             withStyle(SpanStyle(color = contentColor.copy(alpha = 0.5f))) { append("  $arrow  ") }
-            withStyle(SpanStyle(color = contentColor, fontWeight = FontWeight.Medium)) { append(to) }
+            withStyle(SpanStyle(color = contentColor, fontWeight = FontWeight.Medium)) { append(to.isolateLtr()) }
         },
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodyMedium.copy(
+            textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr
+        ),
         textAlign = TextAlign.Center,
         modifier = modifier.semantics { contentDescription = readOut }
     )
@@ -1021,13 +1015,13 @@ private fun WarningBanner(
     title: String,
     description: String,
     action: ActionItem,
-    accentColor: Color,
     modifier: Modifier = Modifier,
     isError: Boolean = false,
     versions: Pair<String, String>? = null,
     @StringRes versionsReadOutRes: Int = R.string.home_app_info_version_move,
     secondaryActions: List<ActionItem> = emptyList()
 ) {
+    val accentColor = LocalAccent.current
     val fill = cardFill()
     val contentColor = MaterialTheme.colorScheme.onSurface
     // The warning is carried by the heading rather than the fill, which would only muddy the red
@@ -1167,7 +1161,6 @@ private fun InfoSection(
     onShowPatches: () -> Unit,
     onShowChangelog: (() -> Unit)?,
     onOpenAppLinks: () -> Unit,
-    accentColor: Color,
     modifier: Modifier = Modifier
 ) {
     val totalPatches = appliedPatches?.values?.sumOf { it.size } ?: 0
@@ -1179,7 +1172,7 @@ private fun InfoSection(
     SurfaceCard(
         cornerRadius = Defaults.CornerLarge,
         showBorder = true,
-        borderColor = appAccentBorder(accentColor),
+        borderColor = appAccentBorder(LocalAccent.current),
         color = cardFill(),
         modifier = modifier
     ) {

@@ -6,13 +6,12 @@
 package app.morphe.manager.patcher.patch
 
 import app.morphe.patcher.patch.Compatibility
+import app.morphe.patcher.patch.FormFactor
 import app.morphe.patcher.patch.Patch
 import app.morphe.patcher.patch.patch
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertSame
-import kotlin.test.assertTrue
 
 /**
  * The keys selections and options name patches by. The patcher resolves a selection with them,
@@ -27,23 +26,6 @@ class PatchKeysTest {
 
     private fun universal(name: String) = patch(name = name) {
         compatibleWith(Compatibility(description = "Any app"))
-    }
-
-    @Test
-    fun `a patch applies to the packages it names and to none else`() {
-        assertTrue(patchOf("Ads", app).compatibleWith(app))
-        assertFalse(patchOf("Ads", "com.other").compatibleWith(app))
-    }
-
-    @Test
-    fun `a patch that names no package, or a target of any package, applies everywhere`() {
-        assertTrue(patch(name = "Theme") {}.compatibleWith(app))
-        assertTrue(universal("Theme").compatibleWith(app))
-    }
-
-    @Test
-    fun `a patch with an empty compatibility list applies nowhere`() {
-        assertFalse(patch(name = "Nothing") { compatibleWith() }.compatibleWith(app))
     }
 
     @Test
@@ -67,11 +49,25 @@ class PatchKeysTest {
     }
 
     @Test
+    fun `same-named patches of other builds are left out rather than told apart`() {
+        fun build(formFactor: FormFactor) = patch(name = "Ads") {
+            compatibleWith(Compatibility(packageName = app, name = app, formFactor = formFactor))
+        }
+        val phone = build(FormFactor.MOBILE)
+        val tv = build(FormFactor.TV)
+
+        val keyed = listOf(phone, tv).keyedFor(app, FormFactor.TV)
+
+        assertEquals(setOf("Ads"), keyed.keys)
+        assertSame(tv, keyed["Ads"])
+    }
+
+    @Test
     fun `a suffix already taken by a patch of that name is skipped`() {
         val keys = uniqueKeys(
             listOf("Ads", "Ads", "Ads (2)"),
             name = { it },
-            compatibilityKey = { "" }
+            packageNames = { null }
         )
 
         assertEquals(listOf("Ads", "Ads (3)", "Ads (2)"), keys)

@@ -13,7 +13,9 @@ package app.morphe.manager.ui.viewmodel
 import android.app.Application
 import android.net.Uri
 import android.os.Build
+import android.os.Process
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,7 +57,9 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.io.path.deleteExisting
@@ -281,11 +285,11 @@ class ImportExportViewModel(
 
             // After the sources, so selections made against a source the backup brought back
             // find it in place
-            if (SettingsSection.PATCH_SELECTIONS in sections) {
-                exportFile.selections?.let { importSelectionBundles(it.bundles, it.sets, mode) }
-            }
+            val skipped = if (SettingsSection.PATCH_SELECTIONS in sections) {
+                exportFile.selections?.let { importSelectionBundles(it.bundles, it.sets, mode) } ?: 0
+            } else 0
 
-            messages.show(R.string.settings_system_import_manager_settings_success)
+            showImported(R.string.settings_system_import_manager_settings_success, skipped)
         }
     }
 
@@ -435,30 +439,51 @@ class ImportExportViewModel(
                 }
             }
 
-            importSelectionBundles(bundleFiles, sets, mode)
+            val skipped = importSelectionBundles(bundleFiles, sets, mode)
 
-            messages.show(R.string.settings_system_import_source_data_success)
+            showImported(R.string.settings_system_import_source_data_success, skipped)
         }
+    }
+
+    /** [success], unless selections of [skipped] sources this device lacks could not be taken. */
+    private fun showImported(@StringRes success: Int, skipped: Int) {
+        if (skipped == 0) return messages.show(success)
+        messages.show(
+            app.resources.getQuantityString(
+                R.plurals.settings_system_import_skipped_sources,
+                skipped,
+                skipped.toString()
+            )
+        )
     }
 
     /**
      * Applies exported selections and [sets] onto this device's sources, the way
      * [importAllSelections] describes for [mode]. Null [sets], from a backup older than sets, leave
      * the sets on the device alone.
+     *
+     * @return How many sources the selections name that this device does not have, whose
+     *   selections were left out.
      */
     private suspend fun importSelectionBundles(
         bundleFiles: List<PatchBundleDataExportFile>,
         sets: List<SelectionSetExportFile>?,
         mode: PatchBundleRepository.ImportMode
-    ) {
-        withContext(Dispatchers.IO) {
+    ): Int {
+        // The sources are matched against what is loaded, so an import made right at launch
+        // would otherwise find none of them
+        patchBundleRepository.awaitReady()
+
+        return withContext(Dispatchers.IO) {
             // Remap exported UIDs to current-device UIDs. Bundle UIDs are randomly generated
             // per device so the raw exported value only matches on the origin device
             val remapped = bundleFiles.map { file -> file to localUid(file.bundleUid, file.bundleSource) }
-            val incomingUids = remapped
-                .map { it.second }
-                .filter { patchBundleRepository.isUidLoaded(it) }
-                .toSet()
+            // Only sources this device has can take rows, as the selection tables refer to them
+            val (present, missing) = remapped.partition { (_, uid) -> patchBundleRepository.isUidLoaded(uid) }
+            val incomingUids = present.mapTo(mutableSetOf()) { (_, uid) -> uid }
+            missing.forEach { (file) ->
+                Log.w(LOG_TAG, "Selections of a missing source not imported: ${file.bundleName} (${file.bundleSource})")
+            }
 
             // Replace mode: clear selections/options for bundles that currently have data
             // but are not represented in the backup
@@ -474,11 +499,7 @@ class ImportExportViewModel(
                 }
             }
 
-            remapped.forEach { (exportFile, bundleUid) ->
-                // Skip if the bundle is not loaded - inserting with an unknown UID would
-                // violate the patch_selections FK constraint on patch_bundles.uid
-                if (!patchBundleRepository.isUidLoaded(bundleUid)) return@forEach
-
+            present.forEach { (exportFile, bundleUid) ->
                 when (mode) {
                     PatchBundleRepository.ImportMode.Replace -> {
                         // Full per-bundle replace: reset first, then load from backup
@@ -522,6 +543,7 @@ class ImportExportViewModel(
             }
 
             if (sets != null) importSets(sets, mode)
+            missing.size
         }
     }
 
@@ -576,6 +598,7 @@ class ImportExportViewModel(
         writer.write("=== Morphe Manager Debug Log ===\n")
         writer.write("Date       : ${LocalDateTime.now()}\n")
         writer.write("Version    : ${BuildConfig.VERSION_NAME}\n")
+        writer.write("App mode   : ${if (Process.is64Bit()) "64-bit" else "32-bit"} (${app.processAbi() ?: "unknown ABI"})\n")
 
         writer.write("\n--- Device ---\n")
         writer.write("Model      : ${Build.MANUFACTURER} ${Build.MODEL}\n")
@@ -613,10 +636,23 @@ class ImportExportViewModel(
         // Read without asking, as su would raise the root prompt and wait for it unanswered
         writer.write("Root access: ${Shell.isAppGrantedRoot() ?: "not checked"}\n")
 
+        // A process the system killed logs nothing of its own end, so the system's record is the only trace
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            writer.write("\n--- Process exits ---\n")
+            val exits = app.processExits(DEBUG_LOG_PROCESS_EXITS)
+            if (exits.isEmpty()) writer.write("None recorded\n")
+            exits.forEach { exit ->
+                val time = Instant.ofEpochMilli(exit.timestamp).atZone(ZoneId.systemDefault()).toLocalDateTime()
+                writer.write("$time ${exit.processName} (pid ${exit.pid}): ${exit.describe()}\n")
+            }
+        }
+
         writer.write("\n=== Logcat ===\n\n")
 
-        // Filter logs by current process UID to include only Morphe Manager logs
-        val logcat = ProcessBuilder("logcat", "-d", "--uid=${app.applicationInfo.uid}")
+        // Filter logs by current process UID to include only Morphe Manager logs. Logcat before
+        // Android 11 has no such filter and refuses the whole call, but shows an app only its own logs anyway
+        val uidFilter = "--uid=${app.applicationInfo.uid}".takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.R }
+        val logcat = ProcessBuilder(listOfNotNull("logcat", "-d", uidFilter))
             .redirectErrorStream(true)
             .start()
         logcat.inputStream.bufferedReader().useLines { lines -> lines.forEach { writer.write("$it\n") } }
@@ -652,5 +688,8 @@ class ImportExportViewModel(
     companion object {
         private val knownPasswords = arrayOf("Morphe", "s3cur3p@ssw0rd")
         private val aliases = arrayOf(KeystoreManager.DEFAULT, "alias", "Morphe Key")
+
+        // Enough for the end of a run and the restart that followed it, with the run before for comparison
+        private const val DEBUG_LOG_PROCESS_EXITS = 6
     }
 }

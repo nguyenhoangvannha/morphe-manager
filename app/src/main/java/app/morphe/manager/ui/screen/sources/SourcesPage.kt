@@ -60,13 +60,13 @@ import app.morphe.manager.ui.screen.patcher.IncompatiblePatcherVersionDialog
 import app.morphe.manager.ui.screen.shared.*
 import app.morphe.manager.ui.viewmodel.HomeViewModel
 import app.morphe.manager.util.*
+import app.morphe.patcher.currentPatcherVersion
 import com.composables.icons.materialsymbols.MaterialSymbols
 import com.composables.icons.materialsymbols.rounded.*
 import com.composables.icons.materialsymbols.roundedfilled.*
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import sh.calvin.reorderable.ReorderableItem
-import sh.calvin.reorderable.rememberReorderableLazyListState
 import java.util.Locale
 
 /** Enough placeholder rows to fill the page on open without implying a count. */
@@ -94,28 +94,26 @@ fun SourcesPage(
     onHeaderHeightChange: (Dp) -> Unit = {},
     onSourceAdded: () -> Unit = {}
 ) {
-    val scope = rememberCoroutineScope()
-    val repository = homeViewModel.patchBundleRepository
 
     // Replacing the file of a local source keeps its uid, so the patch selection and options
     // stay attached instead of being stranded on a freshly added second source
     val openLocalBundleUpdatePicker = rememberAdaptiveFilePicker(
         mimeTypes = MPP_FILE_MIME_TYPES,
         onResult = { uri ->
-            val uid = homeViewModel.localBundleUpdateUid
-            homeViewModel.localBundleUpdateUid = null
-            if (uri != null && uid != null) homeViewModel.updateLocalSource(uid, uri)
+            val uid = homeViewModel.sources.localBundleUpdateUid
+            homeViewModel.sources.localBundleUpdateUid = null
+            if (uri != null && uid != null) homeViewModel.sources.updateLocalSource(uid, uri)
         }
     )
 
     val openBundlePicker = rememberAdaptiveMultiFilePicker(
         mimeTypes = MPP_FILE_MIME_TYPES,
-        onResult = homeViewModel::pickBundles
+        onResult = homeViewModel.sources::pickBundles
     )
 
     // The files picked are held outside for the picker's round trip, so they go once the panel does
     LaunchedEffect(state.isAddingSource) {
-        if (!state.isAddingSource) homeViewModel.clearPickedBundles()
+        if (!state.isAddingSource) homeViewModel.sources.clearPickedBundles()
     }
 
     SourcesPageContent(
@@ -129,7 +127,7 @@ fun SourcesPage(
                 visible = state.isAddingSource,
                 onClose = state::closeAddSource,
                 onSubmit = { urls, options ->
-                    homeViewModel.addSources(urls, options)
+                    homeViewModel.sources.addSources(urls, options)
                     state.closeAddSource()
                     onSourceAdded()
                 },
@@ -138,32 +136,34 @@ fun SourcesPage(
                     onSourceAdded()
                 },
                 onPickFiles = { openBundlePicker() },
-                onRemoveFile = homeViewModel::unpickBundle,
-                localFiles = homeViewModel.pickedBundleImports,
-                onCheckUrl = repository::checkRemoteUrl,
+                onRemoveFile = homeViewModel.sources::unpickBundle,
+                localFiles = homeViewModel.sources.pickedBundleImports,
+                onCheckUrl = homeViewModel.patchBundleRepository::checkRemoteUrl,
                 modifier = Modifier.fillMaxWidth()
             )
         },
-        onDelete = { bundles -> scope.launch { repository.remove(*bundles.toTypedArray()) } },
-        onToggleEnabled = { bundles -> scope.launch { repository.disable(*bundles.toTypedArray()) } },
+        onDelete = homeViewModel.sources::removeSources,
+        onToggleEnabled = homeViewModel.sources::toggleSources,
         onUpdate = { bundles ->
             // A local source has nothing to fetch from, so it asks for a replacement file instead,
             // which can only be picked for one at a time
             val local = bundles.singleOrNull()?.takeUnless { it is RemotePatchBundle }
             if (local != null) {
-                homeViewModel.localBundleUpdateUid = local.uid
+                homeViewModel.sources.localBundleUpdateUid = local.uid
                 openLocalBundleUpdatePicker()
             } else {
-                scope.launch {
-                    repository.updateOrRepair(bundles.filterIsInstance<RemotePatchBundle>(), showMessage = true)
-                }
+                homeViewModel.sources.updateSources(bundles.filterIsInstance<RemotePatchBundle>())
             }
         },
         onRename = { bundle ->
-            homeViewModel.bundleToRename = bundle
-            homeViewModel.showRenameBundleDialog = true
+            homeViewModel.sources.bundleToRename = bundle
+            homeViewModel.sources.showRenameBundleDialog = true
         },
-        onReorder = { orderedUids -> scope.launch { repository.reorderBundles(orderedUids) } }
+        onReorder = homeViewModel.sources::reorderSources,
+        onSetUsePrerelease = homeViewModel.sources::setUsePrerelease,
+        onSetUseExperimentalVersions = homeViewModel.sources::setUseExperimentalVersions,
+        onTrustSigningKey = homeViewModel.sources::trustNewSigningKey,
+        onChangeLink = homeViewModel.sources::changeSourceLink
     )
 }
 
@@ -180,7 +180,11 @@ private fun SourcesPageContent(
     onToggleEnabled: (List<PatchBundleSource>) -> Unit,
     onUpdate: (List<PatchBundleSource>) -> Unit,
     onRename: (PatchBundleSource) -> Unit,
-    onReorder: (List<Int>) -> Unit
+    onReorder: (List<Int>) -> Unit,
+    onSetUsePrerelease: (List<PatchBundleSource>, Boolean) -> Unit,
+    onSetUseExperimentalVersions: (List<PatchBundleSource>, Boolean) -> Unit,
+    onTrustSigningKey: (RemotePatchBundle) -> Unit,
+    onChangeLink: (RemotePatchBundle, String) -> Unit
 ) {
     val patchBundleRepository: PatchBundleRepository = koinInject()
     val prefs: PreferencesManager = koinInject()
@@ -330,12 +334,6 @@ private fun SourcesPageContent(
         }
     }
     val haptic = LocalHapticFeedback.current
-    val reorderableState = rememberReorderableLazyListState(listState) { from, to ->
-        val newOrder = localOrder.toMutableList()
-        val moved = newOrder.removeAt(from.index)
-        newOrder.add(to.index, moved)
-        localOrder = newOrder
-    }
 
     // A step of the reorder without the drag, which a screen reader moves a source by instead
     fun moveSource(uid: Int, by: Int) {
@@ -358,20 +356,15 @@ private fun SourcesPageContent(
         if (bundles.any { it.uid == bundleToShowChangelogUid }) {
             bundleToShowChangelogUid = null
         }
-        scope.launch {
-            patchBundleRepository.setUsePrerelease(bundles.uids(), usePrerelease)
-        }
+        onSetUsePrerelease(bundles, usePrerelease)
     }
 
     fun setPrerelease(bundles: List<PatchBundleSource>, usePrerelease: Boolean) {
         if (usePrerelease) bundlesToConfirmPrerelease.value = bundles else applyPrerelease(bundles, false)
     }
 
-    fun setExperimentalVersions(bundles: List<PatchBundleSource>, useExperimental: Boolean) {
-        scope.launch {
-            patchBundleRepository.setUseExperimentalVersions(bundles.uids(), useExperimental)
-        }
-    }
+    fun setExperimentalVersions(bundles: List<PatchBundleSource>, useExperimental: Boolean) =
+        onSetUseExperimentalVersions(bundles, useExperimental)
 
     // Check if only default bundle exists
     val isSingleDefaultBundle = sources.size == 1
@@ -393,6 +386,12 @@ private fun SourcesPageContent(
         }
         context.startActivity(Intent.createChooser(intent, null))
     }
+
+    val patchesExporter = rememberFileExporter(
+        mimeType = MPP_MIMETYPE,
+        successMessage = R.string.sources_management_export_patches_success,
+        failureMessage = R.string.sources_management_export_patches_failed
+    )
 
     // Registered inside the page so it outranks the main screen's own back handling
     SearchFieldBackHandler(search)
@@ -496,6 +495,12 @@ private fun SourcesPageContent(
     ) { insets ->
         // Clear of whichever floats over the list's lower edge, the navigation or the options
         val listBottom = maxOf(bottomBarHeight, insets.bottom)
+        val reorderableState = rememberPageReorderState(listState, insets.top, listBottom) { from, to ->
+            val newOrder = localOrder.toMutableList()
+            val moved = newOrder.removeAt(from.index)
+            newOrder.add(to.index, moved)
+            localOrder = newOrder
+        }
         // Bundle cards, running on under the header and the navigation floating over the page
         val listRowResizing = remember { ListRowResizing() }
         CompositionLocalProvider(LocalListRowResizing provides listRowResizing) {
@@ -599,6 +604,9 @@ private fun SourcesPageContent(
                                         onShare = (bundle as? RemotePatchBundle)?.addSourceLink?.let { link ->
                                             { shareText(link) }
                                         },
+                                        onExport = bundle.installedPatchesFile?.let { file ->
+                                            { patchesExporter.export(file, bundle.exportFileName) }
+                                        },
                                         onPrereleasesToggle = if (bundle.hasPrereleaseChannel) {
                                             { usePrerelease -> setPrerelease(listOf(bundle), usePrerelease) }
                                         } else null,
@@ -657,7 +665,11 @@ private fun SourcesPageContent(
             alphabetMode = alphabetScrollMode
         )
 
-        ScrollToTopButton(listState = listState, extraBottomPadding = listBottom)
+        ScrollToTopButton(
+            listState = listState,
+            enabled = !state.isReordering,
+            extraBottomPadding = listBottom
+        )
     }
 
     // Delete confirmation dialog: one source is shown as itself, several are listed by name
@@ -711,7 +723,7 @@ private fun SourcesPageContent(
             newKey = (metadataFetchErrors[bundle.uid] as? PatchBundleSignerChangedException)?.signerFingerprint,
             onTrust = {
                 bundleToTrustKey = null
-                scope.launch { patchBundleRepository.trustNewSigningKey(bundle) }
+                onTrustSigningKey(bundle)
             },
             onDismiss = { bundleToTrustKey = null }
         )
@@ -725,7 +737,7 @@ private fun SourcesPageContent(
             onDismissRequest = { bundleToChangeLink = null },
             onConfirm = { url ->
                 bundleToChangeLink = null
-                scope.launch { patchBundleRepository.changeRemoteLink(bundle, url) }
+                onChangeLink(bundle, url)
             }
         )
     }
@@ -805,8 +817,6 @@ private fun PatchBundleSource.sourceSortTitle(): String =
 private fun PatchBundleSource.matchesQuery(query: String): Boolean =
     displayTitle.contains(query, ignoreCase = true) || name.contains(query, ignoreCase = true)
 
-private fun List<PatchBundleSource>.uids() = mapTo(mutableSetOf()) { it.uid }
-
 /**
  * Whether the experimental app versions switch is offered for the source, given the uids of the
  * sources [withExperimentalVersions] declaring any. One with a pre-release channel offers it only
@@ -841,8 +851,8 @@ private data class SourceCardInfo(
 )
 
 /**
- * What a source card's controls do. A null toggle, [onShare] or [onChangeLink] leaves its control
- * out.
+ * What a source card's controls do. A null toggle, [onShare], [onExport] or [onChangeLink] leaves
+ * its control out.
  */
 private class SourceCardActions(
     val onPatchesClick: () -> Unit,
@@ -854,6 +864,7 @@ private class SourceCardActions(
     val onOpenInBrowser: () -> Unit,
     val onReportIssue: () -> Unit,
     val onShare: (() -> Unit)?,
+    val onExport: (() -> Unit)?,
     val onPrereleasesToggle: ((Boolean) -> Unit)?,
     val onExperimentalVersionsToggle: ((Boolean) -> Unit)?,
     val onDisable: () -> Unit,
@@ -916,6 +927,7 @@ private fun BundleManagementCard(
     val openInBrowser = stringResource(R.string.sources_management_open_in_browser)
     val reportIssue = stringResource(R.string.sources_management_report_issue)
     val share = stringResource(R.string.share)
+    val exportPatches = stringResource(R.string.sources_management_export_patches)
     val copy = stringResource(R.string.copy)
     val copyToClipboard = rememberCopyToClipboard()
     // The badge leads to the list holding what it counts, the apps when the search names any
@@ -928,7 +940,8 @@ private fun BundleManagementCard(
 
     val isBlocked = info.blockedInfo != null
     val isEnabled = bundle.enabled && !isBlocked
-    val isUnavailable = info.metadataFetchError != null || bundle.state is PatchBundleSource.State.Missing
+    val isMissing = bundle.state is PatchBundleSource.State.Missing
+    val isUnavailable = info.metadataFetchError != null || isMissing
     val signingKeyChanged = info.metadataFetchError is PatchBundleSignerChangedException
 
     val problem = sourceProblem(bundle, isBlocked, signingKeyChanged, isUnavailable)
@@ -1094,11 +1107,11 @@ private fun BundleManagementCard(
                                     text = stringResource(
                                         when {
                                             actions.onChangeLink != null -> R.string.sources_management_metadata_unavailable_hint_missing_editable
-                                            bundle.state is PatchBundleSource.State.Missing -> R.string.sources_management_metadata_unavailable_hint_missing
+                                            isMissing -> R.string.sources_management_metadata_unavailable_hint_missing
                                             else -> R.string.sources_management_metadata_unavailable_hint
                                         }
                                     ),
-                                    icon = SourceProblem.Unavailable.icon,
+                                    icon = if (isMissing) SourceProblem.Missing.icon else SourceProblem.Unavailable.icon,
                                     onClick = actions.onChangeLink
                                 )
 
@@ -1124,7 +1137,7 @@ private fun BundleManagementCard(
                                         R.string.sources_management_outdated_manager_hint,
                                         bundle.requiredPatcherVersion.orEmpty(),
                                         BuildConfig.VERSION_NAME,
-                                        BuildConfig.PATCHER_VERSION
+                                        currentPatcherVersion.orEmpty()
                                     ),
                                     icon = SourceProblem.OutdatedManager.icon,
                                     onClick = actions.onOutdatedManagerClick
@@ -1207,7 +1220,7 @@ private fun BundleManagementCard(
                             }
 
                             // Repository actions, as wide as the four pill action bar below. Connected,
-                            // since every one of them leads out to the repository
+                            // since every one of them leads out to the repository or keeps what it published
                             if (bundle is RemotePatchBundle) {
                                 ActionPillRow(
                                     modifier = Modifier.padding(vertical = Defaults.SpaceExtraSmall),
@@ -1228,6 +1241,18 @@ private fun BundleManagementCard(
                                             icon = MaterialSymbols.Rounded.Share,
                                             contentDescription = share + " " + bundle.displayTitle,
                                             tooltip = share,
+                                            shape = ConnectedShapes.Pill.middle
+                                        )
+                                    }
+
+                                    if (actions.onExport != null) {
+                                        ActionPillButton(
+                                            onClick = actions.onExport,
+                                            icon = MaterialSymbols.Rounded.Save,
+                                            contentDescription = exportPatches + " " + bundle.displayTitle,
+                                            tooltip = exportPatches,
+                                            // An update swaps the file out from under the copy
+                                            enabled = !info.isUpdating,
                                             shape = ConnectedShapes.Pill.middle
                                         )
                                     }
@@ -1529,6 +1554,11 @@ private enum class SourceProblem(@StringRes val label: Int, val tone: SemanticTo
         SemanticTone.Warning,
         MaterialSymbols.Rounded.Gpp_bad
     ),
+    Missing(
+        R.string.sources_management_bundle_missing_badge,
+        SemanticTone.Warning,
+        MaterialSymbols.Rounded.Link_off
+    ),
     Unavailable(
         R.string.sources_management_metadata_unavailable,
         SemanticTone.Warning,
@@ -1551,6 +1581,7 @@ private fun sourceProblem(
     blocked -> SourceProblem.Blocked
     bundle.isHeldBack -> SourceProblem.HeldBack
     signingKeyChanged -> SourceProblem.SigningKeyChanged
+    bundle.state is PatchBundleSource.State.Missing -> SourceProblem.Missing
     unavailable -> SourceProblem.Unavailable
     bundle.requiresManagerUpdate -> SourceProblem.OutdatedManager
     else -> null
