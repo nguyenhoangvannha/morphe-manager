@@ -58,7 +58,8 @@ private val SourceShimmerRows = (0 until 4).toList()
  * @param onboardingState Set while the tour runs, which points into the first source.
  * @param alertsHeight How far down the alerts reach under the header, which the list starts below.
  * @param onHeaderHeightChange Told the header's height, for the alerts floating over the page below it.
- * @param onSourceAdded Called once sources are submitted from the add source panel.
+ * @param onSourceAdded Called once a link or file is submitted from the add source panel, not for a
+ * catalog pick.
  */
 @Composable
 fun SourcesPage(
@@ -111,9 +112,9 @@ fun SourcesPage(
                     state.closeAddSource()
                     onSourceAdded()
                 },
+                // No onSourceAdded here: it leaves for the apps page, and the catalog stays open for more
                 onAddCatalogSource = { url ->
                     homeViewModel.sources.addSources(listOf(url), NewSourceOptions())
-                    onSourceAdded()
                 },
                 onPickFiles = { openBundlePicker() },
                 onRemoveFile = homeViewModel.sources::unpickBundle,
