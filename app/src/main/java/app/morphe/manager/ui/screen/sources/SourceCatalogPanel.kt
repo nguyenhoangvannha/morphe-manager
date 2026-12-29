@@ -14,8 +14,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.morphe.manager.domain.catalog.*
-import app.morphe.manager.domain.repository.PatchBundleRepository.RemoteUrlCheck
-import app.morphe.manager.domain.repository.PatchBundleRepository.RemoteSourceRejection
+import app.morphe.manager.domain.bundles.RemoteUrlCheck
+import app.morphe.manager.domain.bundles.RemoteSourceRejection
 import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 
