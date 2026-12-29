@@ -5,22 +5,23 @@
 
 package app.morphe.manager.domain.batch
 
+import android.content.pm.PackageInfo
 import android.os.Parcelable
 import app.morphe.manager.data.room.apps.installed.InstalledApp
 import app.morphe.manager.data.room.apps.installed.trackingKey
+import app.morphe.manager.domain.apk.ApkExportData
+import app.morphe.manager.domain.apk.ExportNameFormatter
 import app.morphe.manager.domain.bundles.BundledAppTarget
 import app.morphe.manager.domain.bundles.recommended
 import app.morphe.manager.domain.bundles.targetsFor
 import app.morphe.manager.domain.bundles.versionStatus
+import app.morphe.manager.domain.selection.producesClone
 import app.morphe.manager.patcher.patch.PatchSourceRef
-import app.morphe.manager.ui.model.PatchRunProgress
-import app.morphe.manager.ui.model.PatchRunReport
-import app.morphe.manager.ui.model.producesClone
-import app.morphe.manager.util.ApkExportData
-import app.morphe.manager.util.ExportNameFormatter
+import app.morphe.manager.patcher.patch.PathValidationResult
+import app.morphe.manager.patcher.progress.PatchRunProgress
+import app.morphe.manager.patcher.progress.PatchRunReport
 import app.morphe.manager.util.Options
 import app.morphe.manager.util.PatchSelection
-import app.morphe.manager.util.PathValidationResult
 import app.morphe.patcher.patch.FormFactor
 import kotlinx.parcelize.Parcelize
 import kotlinx.serialization.Serializable
@@ -130,15 +131,18 @@ enum class BatchItemState {
 
 /**
  * The patched APK a successful run kept, with what it is named by once it leaves the manager:
- * the same name the single-app flow gives a build, see [app.morphe.manager.util.exportData].
+ * the same name the single-app flow gives a build, see [app.morphe.manager.domain.apk.exportData].
  *
  * @param kept whether a copy outlives the run in the patched APK list, rather than only the
  * workspace file the next run drops.
+ * @param packageInfo The APK as the run built it, which shows the name and icon a patch gave it.
+ *   Null where the APK could not be read.
  */
 data class PatchedBuild(
     val file: File,
     val exportData: ApkExportData,
-    val kept: Boolean
+    val kept: Boolean,
+    val packageInfo: PackageInfo?
 ) {
     val exportFileName get() = ExportNameFormatter.format(exportData)
 }
@@ -196,8 +200,7 @@ data class BatchPatchItem(
     val options: Options,
     /**
      * Whether [selection] is set up by hand rather than taken from the source defaults. Only such
-     * a selection can be edited in simple mode, and only its [options] are saved with it: the
-     * ones simple mode keeps on its preference screen stay there.
+     * a selection can be edited in simple mode, whose own [options] stay on its preference screen.
      */
     val selectedByHand: Boolean = false,
     val bundles: List<BatchBundleRef>,
@@ -236,6 +239,9 @@ data class BatchPatchItem(
 ) {
     val id get() = target.id
     val packageName get() = target.packageName
+
+    /** The name the app goes by: the one a patch gave the build once there is one, else [appName]. */
+    val shownName get() = patchedBuild?.exportData?.appName ?: appName
 
     /** Where this item's patches and options are saved, which for a clone is its own package. */
     val configurationKey get() = target.id

@@ -5,7 +5,6 @@
 
 package app.morphe.manager.ui.screen.settings.appearance
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -26,8 +25,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.morphe.manager.R
+import app.morphe.manager.domain.manager.AppCardColorMode
 import app.morphe.manager.ui.screen.shared.*
-import app.morphe.manager.util.*
+import app.morphe.manager.ui.theme.AppCardColorDefaults
+import app.morphe.manager.ui.theme.AppCardColorStop
+import app.morphe.manager.ui.theme.AppCardColorValues
+import app.morphe.manager.ui.theme.gradientColors
+import app.morphe.manager.ui.theme.toHexString
 import com.composables.icons.materialsymbols.MaterialSymbols
 import com.composables.icons.materialsymbols.rounded.*
 
@@ -76,59 +80,43 @@ fun AppCardColorSelector(
         }
     }
 
-    // Held on to so the stops keep showing while they fold away under a mode without any
-    var stopsMode by remember {
-        mutableStateOf(mode.takeIf { it.stops.isNotEmpty() } ?: AppCardColorMode.GRADIENT)
-    }
-    if (mode.stops.isNotEmpty()) stopsMode = mode
+    FoldingColumn(spacing = Defaults.SpaceMedium, modifier = Modifier.padding(Defaults.SpaceLarge)) {
+        Text(
+            text = stringResource(R.string.settings_appearance_app_card_colors),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface
+        )
 
-    Column(modifier = Modifier.padding(Defaults.SpaceLarge)) {
-        Column(verticalArrangement = Arrangement.spacedBy(Defaults.SpaceMedium)) {
-            Text(
-                text = stringResource(R.string.settings_appearance_app_card_colors),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+        DisplayOnly {
+            PreviewAppCard(app = previewApp, appColors = previewAppColors)
+        }
 
-            DisplayOnly {
-                PreviewAppCard(app = previewApp, appColors = previewAppColors)
-            }
-
-            OptionGroup(items = MODE_OPTIONS) { (optionMode, icon), shape, source, itemModifier ->
-                ModernIconOptionCard(
-                    selected = optionMode == mode,
-                    onClick = { onModeSelected(optionMode) },
-                    icon = icon,
-                    label = stringResource(optionMode.labelResId),
-                    modifier = itemModifier,
-                    compact = true,
-                    shape = shape,
-                    interactionSource = source
-                )
-            }
-
-            Text(
-                text = stringResource(mode.descriptionResId),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+        OptionGroup(items = MODE_OPTIONS) { [optionMode, icon], shape, source, itemModifier ->
+            ModernIconOptionCard(
+                selected = optionMode == mode,
+                onClick = { onModeSelected(optionMode) },
+                icon = icon,
+                label = stringResource(optionMode.labelResId),
+                modifier = itemModifier,
+                compact = true,
+                shape = shape,
+                interactionSource = source
             )
         }
 
-        // Outside the spaced column, so the gap above the stops folds away along with them
-        FoldingVisibility(visible = mode.stops.isNotEmpty()) {
-            AnimatedContent(
-                targetState = stopsMode,
-                transitionSpec = Animations.fadeCrossfade(),
-                modifier = Modifier.padding(top = Defaults.SpaceMedium),
-                label = "app_card_color_stops"
-            ) { activeMode ->
-                ColorStopTrack(
-                    stops = activeMode.stops,
-                    values = values,
-                    colorOf = colorOf,
-                    onStopClick = { editingStop = it }
-                )
-            }
+        Text(
+            text = stringResource(mode.descriptionResId),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        FoldingCrossfade(value = mode.stops.takeIf { it.isNotEmpty() }) { stops ->
+            ColorStopTrack(
+                stops = stops,
+                values = values,
+                colorOf = colorOf,
+                onStopClick = { editingStop = it }
+            )
         }
     }
 

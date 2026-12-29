@@ -38,20 +38,22 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.morphe.manager.R
-import app.morphe.manager.domain.manager.HomeAppCategoryState
+import app.morphe.manager.domain.manager.CategoryState
 import app.morphe.manager.domain.manager.HomeAppCategoryViewMode
 import app.morphe.manager.domain.manager.HomeAppSortMode
+import app.morphe.manager.notification.UserMessages
 import app.morphe.manager.ui.model.HomeAppItem
 import app.morphe.manager.ui.model.LeftOutApp
 import app.morphe.manager.ui.screen.shared.*
 import app.morphe.manager.ui.screen.sources.appMatchesQuery
+import app.morphe.manager.ui.theme.AppCardColorDefaults
+import app.morphe.manager.ui.viewmodel.CategoryActions
 import app.morphe.manager.ui.viewmodel.HomeAppSourceGroup
 import app.morphe.manager.util.KnownApps
 import com.composables.icons.materialsymbols.MaterialSymbols
 import com.composables.icons.materialsymbols.rounded.*
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import org.koin.compose.koinInject
-import kotlin.time.Duration.Companion.milliseconds
 
 internal fun HomeCategoryGroup.selectionKey(): String =
     sourceUid?.let { "source_$it" } ?: id?.let { "category_$it" } ?: "uncategorized"
@@ -67,7 +69,7 @@ data class HomeAppListUi(
     val showGestureHint: Boolean,
     val sortMode: HomeAppSortMode,
     val filterMode: HomeAppFilterMode,
-    val categoryState: HomeAppCategoryState,
+    val categoryState: CategoryState,
     val categoryViewMode: HomeAppCategoryViewMode,
     val sourceGroups: List<HomeAppSourceGroup>,
     /** Whether a batch queue is waiting to be started, which patching a selection adds to. */
@@ -100,13 +102,8 @@ class HomeAppActions(
     val onSortModeChange: (HomeAppSortMode) -> Unit,
     val onFilterModeChange: (HomeAppFilterMode) -> Unit,
     val onCategoryViewModeChange: (HomeAppCategoryViewMode) -> Unit,
-    val onCreateCategory: (String) -> String,
-    val onRenameCategory: (String, String) -> Unit,
-    val onDeleteCategory: (String) -> Unit,
-    val onSaveCategoryOrder: (List<String>) -> Unit,
-    val onToggleCategoryCollapsed: (String?) -> Unit,
     val onToggleSourceGroupCollapsed: (Int) -> Unit,
-    val onAssignAppsToCategory: (Set<String>, String?) -> Unit
+    val categories: CategoryActions<String>
 )
 
 /** Callbacks of what stands around the apps: the header, the greeting, the empty state and the card closing the list. */
@@ -114,7 +111,7 @@ class HomeAppActions(
 class HomeChromeActions(
     val onOtherAppsClick: () -> Unit,
     val onOpenSources: () -> Unit,
-    val onRefreshGreeting: (() -> Unit)?,
+    val onRefresh: () -> Unit,
     val onHideMoreAppsCard: () -> Unit
 )
 
@@ -159,7 +156,7 @@ internal fun SectionsLayout(
 
     // Opens the list rather than sitting over it, so it scrolls away with the cards
     val greeting: (@Composable () -> Unit)? = greetingMessage?.takeIf { it.isNotEmpty() }?.let { message ->
-        { GreetingSection(message = message, onRefresh = chromeActions.onRefreshGreeting) }
+        { GreetingSection(message = message, onRefresh = chromeActions.onRefresh) }
     }
 
     PinnedHeaderPage(
@@ -168,8 +165,9 @@ internal fun SectionsLayout(
                 apps = apps,
                 search = search,
                 alerts = alerts,
-                sortEnabled = !state.isEditing,
+                editing = state.isEditing,
                 sortOpen = state.isListOptionsOpen,
+                onRefresh = chromeActions.onRefresh,
                 onSortClick = { state.isListOptionsOpen = !state.isListOptionsOpen },
                 onPatchFileClick = chromeActions.onOtherAppsClick,
                 wordmarkDecoration = wordmarkDecoration,
@@ -212,18 +210,15 @@ internal fun SectionsLayout(
 @Composable
 private fun GreetingSection(
     message: String,
-    modifier: Modifier = Modifier,
-    onRefresh: (() -> Unit)? = null
+    onRefresh: () -> Unit
 ) {
     val refreshLabel = stringResource(R.string.refresh)
     Box(
-        modifier = modifier.then(
-            if (onRefresh != null) Modifier.semantics {
-                customActions = listOf(
-                    CustomAccessibilityAction(refreshLabel) { onRefresh(); true }
-                )
-            } else Modifier
-        ),
+        modifier = Modifier.semantics {
+            customActions = listOf(
+                CustomAccessibilityAction(refreshLabel) { onRefresh(); true }
+            )
+        },
         contentAlignment = Alignment.Center
     ) {
         CrossfadeText(
@@ -310,15 +305,24 @@ internal fun MainAppsSection(
         if (shouldShowShimmer) {
             state.isLoading = true
         } else {
-            // Small delay so Compose has one frame to lay out the real cards before the
-            // shimmer fades out - prevents a single-frame empty gap.
-            if (state.isLoading) delay(50.milliseconds)
+            // Over once the cards are laid out in place of the placeholders, as animatedAppRow
+            // tells the first rows by it
+            if (state.isLoading && homeAppItems.isNotEmpty()) {
+                snapshotFlow { state.listState.layoutInfo.visibleItemsInfo }
+                    .first { rows -> rows.none { it.contentType == PLACEHOLDER_CONTENT_TYPE } }
+            }
             state.isLoading = false
         }
     }
 
     // Placeholder gradients for cold-start shimmer
-    val placeholderGradients = remember { KnownApps.defaultShimmerGradients }
+    // Shown while the sources load, each card in the color its app is known by
+    val placeholderGradients = remember {
+        KnownApps.all.map { app ->
+            app.brandColor?.let { AppCardColorDefaults.brandGradient(Color(it)) }
+                ?: AppCardColorDefaults.defaultGradientColors
+        }
+    }
 
     // Resolved outside the LazyColumn DSL scope since @Composable calls aren't allowed there
     val messages = koinInject<UserMessages>()
@@ -468,59 +472,20 @@ internal fun MainAppsSection(
         derivedStateOf {
             val selected = selectedPackages.keys
             if (selected.isEmpty()) return@derivedStateOf null
-            val holding = groupPackages.filter { (_, packages) -> packages.containsAll(selected) }
-            val picked = holding.firstOrNull { (group, _) -> group.selectionKey() == state.pickedGroupKey }
+            val holding = groupPackages.filter { [_, packages] -> packages.containsAll(selected) }
+            val picked = holding.firstOrNull { [group, _] -> group.selectionKey() == state.pickedGroupKey }
             (picked ?: holding.firstOrNull())?.first
         }
     }
 
     val listState = state.listState
 
-    fun movePackagesInOrder(
-        order: List<String>,
-        fromIndex: Int,
-        toIndex: Int
-    ): List<String> {
-        if (fromIndex !in order.indices || toIndex !in order.indices || fromIndex == toIndex) {
-            return order
-        }
-        return order.toMutableList().apply {
-            val moved = removeAt(fromIndex)
-            add(toIndex.coerceIn(0, size), moved)
-        }
-    }
-
-    fun moveAppOrder(fromIndex: Int, toIndex: Int): List<String> {
-        val scopePackages = state.reorderScopePackages ?: return movePackagesInOrder(
-            order = state.localOrder,
-            fromIndex = fromIndex,
-            toIndex = toIndex
-        )
-
-        val scopedOrder = state.localOrder.filter { it in scopePackages }
-        val movedScopedOrder = movePackagesInOrder(
-            order = scopedOrder,
-            fromIndex = fromIndex,
-            toIndex = toIndex
-        )
-        if (movedScopedOrder == scopedOrder) return state.localOrder
-
-        val movedIterator = movedScopedOrder.iterator()
-        return state.localOrder.map { packageName ->
-            if (packageName in scopePackages) {
-                movedIterator.next()
-            } else {
-                packageName
-            }
-        }
-    }
-
     fun moveReorderOrder(fromIndex: Int, toIndex: Int) {
         val sourceOrder = state.scopedSourceOrder
         if (sourceOrder != null) {
-            state.scopedSourceOrder = movePackagesInOrder(sourceOrder, fromIndex, toIndex)
+            state.scopedSourceOrder = sourceOrder.moved(fromIndex, toIndex)
         } else {
-            state.localOrder = moveAppOrder(fromIndex, toIndex)
+            state.localOrder = state.localOrder.movedWithin(state.reorderScopePackages, fromIndex, toIndex)
         }
     }
 
@@ -562,27 +527,15 @@ internal fun MainAppsSection(
             HomeAppCategoryViewMode.SOURCES -> {
                 val fromUid = fromGroup.sourceUid ?: return@rememberPageReorderState
                 val toUid = toGroup.sourceUid ?: return@rememberPageReorderState
-                val orderedUids = state.localSourceGroupOrder.toMutableList()
-                val fromPosition = orderedUids.indexOf(fromUid)
-                val toPosition = orderedUids.indexOf(toUid)
-                if (fromPosition == -1 || toPosition == -1) return@rememberPageReorderState
-
-                val moved = orderedUids.removeAt(fromPosition)
-                orderedUids.add(toPosition.coerceIn(0, orderedUids.size), moved)
-                state.localSourceGroupOrder = orderedUids
+                val order = state.localSourceGroupOrder
+                state.localSourceGroupOrder = order.moved(order.indexOf(fromUid), order.indexOf(toUid))
             }
 
             HomeAppCategoryViewMode.CUSTOM -> {
                 val fromId = fromGroup.id ?: return@rememberPageReorderState
                 val toId = toGroup.id ?: return@rememberPageReorderState
-                val orderedIds = state.localCategoryOrder.toMutableList()
-                val fromPosition = orderedIds.indexOf(fromId)
-                val toPosition = orderedIds.indexOf(toId)
-                if (fromPosition == -1 || toPosition == -1) return@rememberPageReorderState
-
-                val moved = orderedIds.removeAt(fromPosition)
-                orderedIds.add(toPosition.coerceIn(0, orderedIds.size), moved)
-                state.localCategoryOrder = orderedIds
+                val order = state.localCategoryOrder
+                state.localCategoryOrder = order.moved(order.indexOf(fromId), order.indexOf(toId))
             }
 
             HomeAppCategoryViewMode.ALL_APPS -> Unit
@@ -626,6 +579,13 @@ internal fun MainAppsSection(
             HomeAppCategoryViewMode.SOURCES -> displayedSourceCategoryGroups
             HomeAppCategoryViewMode.CUSTOM -> displayedCategoryGroups
             HomeAppCategoryViewMode.ALL_APPS -> emptyList()
+        }
+    }
+    // The rows of the scoped list say nothing about those of the grouped one, which would open on
+    // some other card or group
+    ScopedReorderEnd(state.reorderScopeGroup) { scope ->
+        displayedAppGroups.rowOf(scope.selectionKey(), state.reorderFocusPackages)?.let { row ->
+            listState.requestScrollToItem(leadingItemCount + row)
         }
     }
     // Reordering and the Sources grouping have no alphabetical order to jump through
@@ -800,11 +760,13 @@ internal fun MainAppsSection(
 
                                 // Cold start: homeAppItems still empty - show placeholder shimmer cards
                                 if (state.isLoading && homeAppItems.isEmpty()) {
-                                    items(3, key = { "placeholder_$it" }) { index ->
-                                        AppLoadingCard(
-                                            gradientColors = placeholderGradients[index % placeholderGradients.size],
-                                            modifier = Modifier.animateItem()
-                                        )
+                                    items(
+                                        count = 3,
+                                        key = { "placeholder_$it" },
+                                        contentType = { PLACEHOLDER_CONTENT_TYPE }
+                                    ) { index ->
+                                        // Goes at once, see animatedAppRow
+                                        AppLoadingCard(gradientColors = placeholderGradients[index % placeholderGradients.size])
                                     }
                                 } else if (state.isReorderMode) {
                                     reorderableAppCards(

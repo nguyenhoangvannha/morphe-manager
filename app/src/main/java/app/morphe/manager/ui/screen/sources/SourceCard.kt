@@ -36,8 +36,11 @@ import app.morphe.manager.domain.bundles.PatchBundleSource.Extensions.isHeldBack
 import app.morphe.manager.domain.bundles.PatchBundleSource.Extensions.sourceType
 import app.morphe.manager.domain.bundles.PatchBundleSource.Extensions.usesPrerelease
 import app.morphe.manager.domain.repository.BlocklistRepository
+import app.morphe.manager.patcher.patch.PatchBundleIncompleteException
 import app.morphe.manager.ui.screen.home.*
 import app.morphe.manager.ui.screen.shared.*
+import app.morphe.manager.ui.theme.compositeOpaqueOver
+import app.morphe.manager.ui.theme.darken
 import app.morphe.manager.ui.viewmodel.SourceAppCount
 import app.morphe.manager.ui.viewmodel.SourceSearchMatches
 import app.morphe.manager.util.*
@@ -142,8 +145,9 @@ internal fun BundleManagementCard(
     val isMissing = bundle.state is PatchBundleSource.State.Missing
     val isUnavailable = info.metadataFetchError != null || isMissing
     val signingKeyChanged = info.metadataFetchError is PatchBundleSignerChangedException
+    val releaseIncomplete = info.metadataFetchError is PatchBundleIncompleteException
 
-    val problem = sourceProblem(bundle, isBlocked, signingKeyChanged, isUnavailable)
+    val problem = sourceProblem(bundle, isBlocked, signingKeyChanged, releaseIncomplete, isUnavailable)
 
     // A glass card like an app's on the home screen, in one color rather than a gradient: the
     // source's own while it works, after the card colors the appearance settings pick, the
@@ -152,8 +156,11 @@ internal fun BundleManagementCard(
     val accentColor = usableAppAccent(rememberBundleAccent(bundle).takeIf { isEnabled && problem == null })
     val baseStyle = glassCardStyle()
     val problemFill = problem?.tone?.container
-    val tint = problemFill
-        ?: accentColor?.let { baseStyle.flatColor(it.darken(SOURCE_CARD_COLOR_DEPTH)) }
+    val tint = when {
+        problemFill != null -> problemFill
+        isEnabled -> baseStyle.flatColor(accentColor?.darken(SOURCE_CARD_COLOR_DEPTH))
+        else -> null
+    }
     val cardStyle = baseStyle.onFill(tint)
     // A container is already the shade meant to lie under content, and see-through it washes out
     // on a light background, so a problem's is laid down whole rather than as glass
@@ -302,7 +309,7 @@ internal fun BundleManagementCard(
 
                                 // Metadata unavailable hint (shown when patches-bundle.json / remote fetch failed)
                                 CardNotice(
-                                    visible = isUnavailable && !signingKeyChanged,
+                                    visible = isUnavailable && !signingKeyChanged && !releaseIncomplete,
                                     text = stringResource(
                                         when {
                                             actions.onChangeLink != null -> R.string.sources_management_metadata_unavailable_hint_missing_editable
@@ -320,6 +327,13 @@ internal fun BundleManagementCard(
                                     text = stringResource(R.string.sources_management_signing_key_changed_hint),
                                     icon = SourceProblem.SigningKeyChanged.icon,
                                     onClick = actions.onReviewSigningKey
+                                )
+
+                                // Incomplete release hint (shown when an update was refused for having no dex)
+                                CardNotice(
+                                    visible = releaseIncomplete,
+                                    text = stringResource(R.string.sources_management_release_incomplete_hint),
+                                    icon = SourceProblem.ReleaseIncomplete.icon
                                 )
 
                                 // Held back hint (shown when reading the source killed the process)
@@ -393,7 +407,7 @@ internal fun BundleManagementCard(
                                     // Apps, for any source naming some. It is also the one way back from an
                                     // app kept from the source that does not depend on which mode the user
                                     // patches in
-                                    val (broughtApps, listedApps, unseenApps) = info.appCount
+                                    val [broughtApps, listedApps, unseenApps] = info.appCount
                                     if (listedApps > 0) {
                                         SettingsDivider()
 
@@ -700,7 +714,7 @@ private fun BundleCardHeader(
                 // swaps in without an animation of its own, since the list behind it is already
                 // re-ordering on every keystroke
                 if (searchMatches != null) {
-                    val (count, plural) = if (searchMatches.apps > 0) {
+                    val [count, plural] = if (searchMatches.apps > 0) {
                         searchMatches.apps to R.plurals.home_category_app_count
                     } else {
                         searchMatches.patches to R.plurals.patch_count
@@ -753,6 +767,11 @@ private enum class SourceProblem(@StringRes val label: Int, val tone: SemanticTo
         SemanticTone.Warning,
         MaterialSymbols.Rounded.Gpp_bad
     ),
+    ReleaseIncomplete(
+        R.string.sources_management_release_incomplete_badge,
+        SemanticTone.Warning,
+        MaterialSymbols.Rounded.Deployed_code_alert
+    ),
     Missing(
         R.string.sources_management_bundle_missing_badge,
         SemanticTone.Warning,
@@ -775,11 +794,13 @@ private fun sourceProblem(
     bundle: PatchBundleSource,
     blocked: Boolean,
     signingKeyChanged: Boolean,
+    releaseIncomplete: Boolean,
     unavailable: Boolean
 ): SourceProblem? = when {
     blocked -> SourceProblem.Blocked
     bundle.isHeldBack -> SourceProblem.HeldBack
     signingKeyChanged -> SourceProblem.SigningKeyChanged
+    releaseIncomplete -> SourceProblem.ReleaseIncomplete
     bundle.state is PatchBundleSource.State.Missing -> SourceProblem.Missing
     unavailable -> SourceProblem.Unavailable
     bundle.requiresManagerUpdate -> SourceProblem.OutdatedManager

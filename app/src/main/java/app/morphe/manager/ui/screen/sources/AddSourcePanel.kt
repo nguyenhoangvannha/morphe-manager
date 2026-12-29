@@ -6,7 +6,6 @@
 package app.morphe.manager.ui.screen.sources
 
 import android.net.Uri
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -24,6 +23,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -34,9 +34,10 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.morphe.manager.R
+import app.morphe.manager.domain.bundles.RemoteSourceRejection
+import app.morphe.manager.domain.bundles.RemoteUrlCheck
 import app.morphe.manager.domain.repository.PatchBundleRepository.LocalFileCheck
-import app.morphe.manager.domain.repository.PatchBundleRepository.RemoteSourceRejection
-import app.morphe.manager.domain.repository.PatchBundleRepository.RemoteUrlCheck
+import app.morphe.manager.notification.UserMessages
 import app.morphe.manager.ui.model.NewSourceOptions
 import app.morphe.manager.ui.screen.shared.*
 import app.morphe.manager.ui.viewmodel.HomeSources.PickedBundle
@@ -345,10 +346,7 @@ private fun LinkField(state: RemoteLinksState, showHint: Boolean) {
         lastEntryCount = entryCount
     }
 
-    Column(
-        modifier = Modifier.bringIntoViewRequester(inView),
-        verticalArrangement = Arrangement.spacedBy(Defaults.SpaceSmall)
-    ) {
+    FoldingColumn(spacing = Defaults.SpaceSmall, modifier = Modifier.bringIntoViewRequester(inView)) {
         AppDialogTextField(
             value = state.input,
             onValueChange = state::onInputChange,
@@ -403,33 +401,37 @@ internal val RemoteUrlKeyboardOptions = KeyboardOptions(
  */
 @Composable
 internal fun RemoteUrlCheckHint(check: RemoteUrlCheck?, showHint: Boolean) {
-    AnimatedVisibility(visible = check != null || showHint) {
+    val hint = when {
+        check is RemoteUrlCheck.Rejected -> LinkHint(
+            stringResource(check.reason.hintRes),
+            MaterialSymbols.Rounded.Error,
+            MaterialTheme.colorScheme.error
+        )
+        check is RemoteUrlCheck.Accepted -> LinkHint(
+            stringResource(R.string.sources_dialog_url_valid),
+            MaterialSymbols.Rounded.Check_circle,
+            SemanticTone.Success.accent
+        )
+        showHint -> LinkHint(
+            stringResource(R.string.sources_dialog_remote_url_hint),
+            MaterialSymbols.Rounded.Info,
+            dialogSecondaryTextColor()
+        )
+        else -> null
+    }
+
+    FoldingCrossfade(value = hint) { shown ->
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Defaults.SpaceSmall)
         ) {
-            val (icon, color, text) = when (check) {
-                is RemoteUrlCheck.Rejected -> Triple(
-                    MaterialSymbols.Rounded.Error,
-                    MaterialTheme.colorScheme.error,
-                    stringResource(check.reason.hintRes)
-                )
-                is RemoteUrlCheck.Accepted -> Triple(
-                    MaterialSymbols.Rounded.Check_circle,
-                    SemanticTone.Success.accent,
-                    stringResource(R.string.sources_dialog_url_valid)
-                )
-                null -> Triple(
-                    MaterialSymbols.Rounded.Info,
-                    dialogSecondaryTextColor(),
-                    stringResource(R.string.sources_dialog_remote_url_hint)
-                )
-            }
-            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(15.dp))
-            Text(text, style = MaterialTheme.typography.bodySmall, color = color)
+            Icon(shown.icon, contentDescription = null, tint = shown.color, modifier = Modifier.size(15.dp))
+            Text(shown.text, style = MaterialTheme.typography.bodySmall, color = shown.color)
         }
     }
 }
+
+private data class LinkHint(val text: String, val icon: ImageVector, val color: Color)
 
 /** The links and files waiting to be added, links first. */
 @Composable

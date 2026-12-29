@@ -11,6 +11,7 @@
 package app.morphe.manager.patcher.patch
 
 import androidx.compose.runtime.Immutable
+import app.morphe.patcher.apk.Abi
 import app.morphe.patcher.patch.*
 import kotlinx.collections.immutable.*
 import kotlin.reflect.KType
@@ -105,7 +106,7 @@ data class PatchInfo(
                 )
             }
             ?.toImmutableList(),
-        options = patch.options.map { (_, option) -> Option(option) }.ifEmpty { null }?.toImmutableList(),
+        options = patch.options.map { [_, option] -> Option(option) }.ifEmpty { null }?.toImmutableList(),
         availabilityResolver = patch.availability,
         category = patch.category?.takeIf { it.isNotBlank() }
     )
@@ -138,12 +139,16 @@ data class PatchInfo(
         apkArchitecture: ApkArchitecture,
         enforceRequired: Boolean = true
     ): PatchLockState {
-        val resolver = availabilityResolver ?: return PatchLockState.NONE
+        val resolver = availabilityResolver ?: return PatchLockState.None
         return when (resolver.resolve(installerType, apkArchitecture)) {
-            PatchAvailability.REQUIRED    -> if (enforceRequired) PatchLockState.LOCKED_ON else PatchLockState.NONE
-            PatchAvailability.UNAVAILABLE -> PatchLockState.LOCKED_OFF
+            PatchAvailability.REQUIRED    -> if (enforceRequired) PatchLockState.LockedOn else PatchLockState.None
+            PatchAvailability.UNAVAILABLE -> PatchLockState.LockedOff(
+                ApkArchitecture.entries
+                    .filter { it != apkArchitecture && resolver.resolve(installerType, it) != PatchAvailability.UNAVAILABLE }
+                    .mapNotNull { it.abiName }
+            )
             PatchAvailability.ENABLED,
-            PatchAvailability.DISABLED    -> PatchLockState.NONE
+            PatchAvailability.DISABLED    -> PatchLockState.None
         }
     }
 
@@ -377,3 +382,10 @@ private fun extractSliderBounds(option: PatchOption<*>): SliderBounds? = when (o
     is PatchFloatRangeOption  -> SliderBounds(option.min, option.max, option.step)
     else -> null
 }
+
+/**
+ * The ABI name Android gives [this] architecture, null for [ApkArchitecture.UNIVERSAL], which is no
+ * build anyone can go and get.
+ */
+val ApkArchitecture.abiName: String?
+    get() = Abi.NAMES.firstOrNull { Abi.architectureOf(it) == this }

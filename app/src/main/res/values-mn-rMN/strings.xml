@@ -68,6 +68,7 @@
     <string name="home_update_success">Эх сурвалжуудыг шинэчлэлт дууслаа</string>
     <string name="home_update_success_subtitle">Таны эх сурвалжууд шинэчлэгдсэн байна</string>
     <string name="home_sources_are_loading">Эх сурвалжууд ачаалж байна, түр хүлээнэ үү…</string>
+    <string name="home_sources_no_patches">Идэвхжүүлсэн эх сурвалжуудын аль нь ч патчгүй байна</string>
     <string name="home_search_apps">Аппликейшн хайх</string>
     <string name="list_options_title">Эрэмбэлэх ба шүүх</string>
     <string name="list_options_state_description">%1$s-ээр эрэмбэлэв, %2$s-ээр шүүв</string>
@@ -102,7 +103,6 @@
     <string name="home_category_name">Ангиллын нэр</string>
     <string name="home_category_name_description">Нүүр дэлгэц нь аппликейшнуудаа энэ нэрээр бүлэглэнэ</string>
     <string name="home_category_move_to">Ангилалд шилжүүлэх</string>
-    <string name="home_category_move_selected_title">Сонгосон апп-уудыг шилжүүлэх</string>
     <!-- %s is the name of the category -->
     <string name="home_category_delete_title">%s-г устгах уу?</string>
     <!-- %s is the name of the category the apps fall back to -->
@@ -177,6 +177,10 @@
     <string name="sources_sort_manual_hint">Эрэмбэ өөрчлөхийн тулд эх сурвалж дээр удаан дарна уу</string>
     <string name="sources_sort_last_updated">Хамгийн сүүлд шинэчилсэн</string>
     <string name="sources_sort_enabled_first">Идэвхжүүлсэнийг эхлээд харуулах</string>
+    <string name="sources_group_categories_hint">Эх сурвалжийг ангилалд зөөхийн тулд удаан дарна уу</string>
+    <string name="sources_category_name_description">Эх сурвалжуудын хуудас тэдгээрийг энэ нэр дор бүлэглэдэг</string>
+    <!-- %s is the name of the category the sources fall back to -->
+    <string name="sources_category_delete_moves_sources">Түүний эх сурвалжууд &lt;b&gt;%s&lt;/b&gt; руу буцаж шилжинэ</string>
     <string name="sources_patches_source_disabled_hint">Энэ эх сурвалж идэвхгүй байна. Түүний патчууд зөвхөн лавлах зорилгоор жагсаасан бөгөөд хэрэглэгдээгүй</string>
     <string name="sources_management_open_in_browser">Хөтөч дээр нээх</string>
     <string name="sources_management_report_issue">Асуудлыг мэдээлэх</string>
@@ -213,7 +217,7 @@
     <string name="sources_management_source_blocked_badge">Хаагдсан</string>
     <string name="sources_management_metadata_unavailable">Мета өгөгдөл олдохгүй байна</string>
     <string name="sources_management_bundle_missing_badge">Татаж аваагүй</string>
-    <string name="sources_management_metadata_unavailable_hint">Алсын мета өгөгдлийн файл олдохгүй байна. Суурилуулсан багцаар патчлах боломжтой хэвээр байгаа ч энэ эх сурвалжийн автоматаар шинэчлэх функцийг идэвхгүй болголоо</string>
+    <string name="sources_management_metadata_unavailable_hint">Хамгийн сүүлийн хувилбарыг шалгаж чадсангүй. Суурилуулсан багцаар нөхөх үйлдлийг гүйцэтгэх боломжтой бөгөөд дараагийн шинэчлэлтийн шалгалт дахин хийгдэнэ</string>
     <string name="sources_management_metadata_unavailable_hint_missing">Патчийн багцыг татаж авж чадсангүй. Эх сурвалжийн URL буруу эсвэл файл байхгүй байж болзошгүй</string>
     <string name="sources_management_metadata_unavailable_hint_missing_editable">Патчийн багцыг татаж авч чадсангүй. Эх сурвалжийн URL буруу байх эсвэл файл байхгүй байж болзошгүй. Өөрчлөхийн тулд товшино уу</string>
     <string name="sources_management_outdated_manager_badge">Morphe-ийг шинэчлэх</string>
@@ -223,6 +227,8 @@
     <string name="sources_management_signed_by">Гарын үсэг зурсан</string>
     <string name="sources_management_signing_key_changed_badge">Түлхүүр өөрчлөгдсөн</string>
     <string name="sources_management_signing_key_changed_hint">Хамгийн сүүлийн хувилбар нь энэ эх сурвалжийн өмнө ашиглаж байсан түлхүүрээр гарын үсэг зураагүй тул суулгаж чадсангүй. Хянаж үзэхийн тулд товшино уу</string>
+    <string name="sources_management_release_incomplete_badge">Гэмтэлтэй хувилбар</string>
+    <string name="sources_management_release_incomplete_hint">Хамгийн сүүлийн хувилбарт Morphe-ийн ачаалж чадах нөхцөл байхгүй тул суулгаж чадсангүй. Зохиогч нь зассан хувилбарыг нийтлэх шаардлагатай</string>
     <string name="sources_management_source_enabled">Эх сурвалж идэвхжсэн</string>
     <string name="sources_management_source_disabled">Эх сурвалж идэвхгүй болсон</string>
     <string name="sources_management_source_updating">Эх сурвалжийг шинэчилж байна</string>
@@ -262,6 +268,8 @@
     <string name="sources_local_network_denied">Ойр тутмын төхөөрөмжийн зөвшөөрөлгүйгээр таны дотоод сүлжээн дэх эх сурвалжуудыг шинэчлэх боломжгүй</string>
     <string name="sources_signing_key_changed_named">\'%s\'-ийн хамгийн сүүлийн хувилбар нь өмнө нь ашиглаж байсан түлхүүрээр гарын үсэг зураагүй тул шинэчлэгдээгүй байна</string>
     <string name="sources_signing_key_changed_local">Файл нь энэ эх сурвалжийн өмнө нь ашиглаж байсан түлхүүрээр гарын үсэг зураагүй байна. Үүнийг итгэх бол эх сурвалжийг устгаад файлыг дахин нэмнэ үү</string>
+    <string name="sources_release_incomplete_named">\'%s\'-ийн хамгийн сүүлийн хувилбарт Morphe-ийн ачаалж чадах нөхцөл байхгүй тул шинэчлэгдээгүй байна</string>
+    <string name="sources_release_incomplete_local">Энэ файлд Morphe-ийн ачаалж чадах нөхцөл байхгүй байна. Энэ нь Android-ийн дэмжлэггүйгээр бүтээгдсэн байх магадлалтай</string>
     <string name="sources_signing_key_trust_title">Шинэ түлхүүрийг итгэх үү?</string>
     <string name="sources_signing_key_trust_message">Хамгийн сүүлийн хувилбарыг өөр түлхүүрээр гарын үсэг зурсан байна. Хөгжүүлэгч түлхүүрээ сольсон эсвэл өөр хэн нэгэн энэ хувилбарыг нийтлэгдүүлсэн байж болзошгүй. Хөгжүүлэгч шинэ түлхүүрийн талаар зарласан тохиолдолд л итгээрэй</string>
     <string name="sources_signing_key_trust_message_unsigned">Хамгийн сүүлийн хувилбар нь гарын үсэггүй байна. Хөгжүүлэгч хувилбаруудад гарын үсэг зурахаа зогсоосон, эсвэл өөр хүн энэ хувилбарыг нийтлэгдүүлсэн байж болзошгүй. Зөвхөн хөгжүүлэгч үүнийг зарласан тохиолдолд л итгээрэй</string>
@@ -379,10 +387,13 @@ APK-г хаанаас авахыг сонгоно уу"</string>
     <string name="expert_mode_selected_only_on">Зөвхөн сонгосон патчуудыг харуулах</string>
     <string name="expert_mode_selected_only_off">Бүх патчуудыг харуулах</string>
     <string name="expert_mode_universal_patches">Түгээмэл патчууд</string>
+    <!-- Heads the app versions that the patches listed under it are made for -->
+    <string name="app_patches_compatible_versions">Тохирох хувилбарууд</string>
     <string name="expert_mode_new_patches">Шинэ</string>
     <string name="expert_mode_options_customized">Тохируулсан</string>
     <string name="expert_mode_patch_required_by_installer">Сонгосон суулгах зорилгод шаардлагатай</string>
     <string name="expert_mode_patch_unavailable_for_installer">Сонгосон суулгах зорилгод боломжгүй</string>
+    <string name="expert_mode_patch_unavailable_for_architecture">%s архитектурт зориулсан APK файл шаардлагатай</string>
     <string name="expert_mode_multiple_sources_warning_title">Олон патчийн эх сурвалж сонгогдсон байна</string>
     <string name="expert_mode_multiple_sources_warning_conflict">Өөр өөр эх сурвалжаас авсан патчууд нь хооронд нь зохицохгүй байх эсвэл аппликейшнийг эвдэх магадлалтай</string>
     <!-- Home Screen - Home Sub-Dialogs -->
@@ -400,6 +411,10 @@ APK-г хаанаас авахыг сонгоно уу"</string>
 
 Хамгийн сайн үр дүнд хүрэхийн тулд энэ аппликейшн &lt;b&gt;бүрэн APK&lt;/b&gt; файлыг патчлахыг зөвлөж байна"</string>
     <string name="home_split_apk_warning_pick_another">Өөр APK сонгох</string>
+    <string name="home_foreign_abi_warning_title">Өөр төхөөрөмжийн APK</string>
+    <string name="home_foreign_abi_warning_message">"Энэхүү APK нь зөвхөн &lt;b&gt;%1$s&lt;/b&gt; архитектурт зориулсан кодтой бөгөөд энэ төхөөрөмж (&lt;b&gt;%2$s&lt;/b&gt;) дээр ажиллах боломжгүй.
+
+Засварласан аппликейшн энд суугдахгүй. Үүний оронд энэ төхөөрөмжид зориулж бүтээсэн APK-г сонгоно уу"</string>
     <string name="home_dialog_unsupported_version_experimental_label">Туршилт</string>
     <string name="home_dialog_unsupported_version_experimental_description">Энэхүү хувилбар нь туршилтын дэмжлэгтэй тул тогтворгүй эсвэл дутуу байж болзошгүй</string>
     <string name="morphe_experimental_app_version_dialog_title">Та туршиж үзэх үү? 🧪</string>
@@ -840,6 +855,7 @@ APK-г хаанаас авахыг сонгоно уу"</string>
     <!-- Settings -->
     <string name="appearance">Гадаад төрх</string>
     <string name="system">Систем</string>
+    <string name="automatic">Автомат</string>
     <!-- Settings - Appearance Tab - Background animation -->
     <string name="settings_appearance_background">Арын дэвсгэр хөдөлгөөнт дүрс</string>
     <string name="settings_appearance_background_description">Апп-ын дэлгэцүүдийн ард тоглогдох хөдөлгөөнт дүрс</string>
@@ -888,6 +904,9 @@ APK-г хаанаас авахыг сонгоно уу"</string>
     <!-- Settings - Appearance Tab - Language Selector -->
     <string name="settings_appearance_app_language">Аппликейшны хэл</string>
     <string name="settings_appearance_app_language_current">Одоогийн хэл</string>
+    <!-- The language that changelogs and patch descriptions, written in English, are translated into -->
+    <string name="settings_appearance_translation_language">Агуулгыг орчуулах хэл</string>
+    <string name="settings_appearance_translation_language_automatic_description">Апп-ны хэл, эсвэл апп Англи хэл дээр байх үед төхөөрөмжийн хэл</string>
     <string name="settings_appearance_translate">Morphe-ийг орчуулахад туслах</string>
     <string name="settings_appearance_translations_info_title">Зарим хэлний орчуулга дутуу эсвэл бүрэн бус байж болно</string>
     <!-- Settings - Appearance Tab - Interface Scale -->
@@ -1083,9 +1102,9 @@ morphe_adaptive_monochrome_custom.xml
     <!-- Settings - Advanced Tab - Patch Options Section: Custom Header -->
     <string name="settings_advanced_patch_options_custom_header">Дээд хэсгийн логог өөрчлөх</string>
     <string name="settings_advanced_patch_options_custom_header_description">Толгой хэсгийн логог өөрчлөх</string>
-    <string name="settings_advanced_patch_options_custom_header_instruction">"Тусгай толгойны лого болгон ашиглах зургийн хавтас.
+    <string name="settings_advanced_patch_options_custom_header_instruction">"Тусгай толгой лого болгон ашиглах зургуудын хавтас.
 
-Хавтас нь төхөөрөмжийн DPI-аас хамааран дараах хавтсуудын нэгийг эсвэл хэдэн нэгийг агуулсан байх ёстой:
+Төхөөрөмжийн DPI-аас хамаарч хавтас нь дараах хавтаснуудын нэгийг эсвэл хэдэн нэгийг агуулсан байх ёстой:
 - drawable-hdpi
 - drawable-xhdpi
 - drawable-xxhdpi
@@ -1099,7 +1118,7 @@ morphe_header_custom_dark.png
 - drawable-hdpi: 194x72 px
 - drawable-xhdpi: 258x96 px
 - drawable-xxhdpi: 387x144 px
-- drawable-xxxhdpi: 512x192 px"</string>
+- drawable-xxxhdpi: 516x192 px"</string>
     <!-- Settings - Advanced Tab - Patch Options Section: Hide Shorts -->
     <string name="settings_advanced_patch_options_hide_shorts_app_shortcut">Shorts аппликейшны товчлолыг нуух</string>
     <string name="settings_advanced_patch_options_hide_shorts_app_shortcut_description">Launcher-ийн удаан дарж нээх цэснээс Shorts-ийг устгана</string>
@@ -1127,6 +1146,9 @@ morphe_header_custom_dark.png
     <string name="mount_version_mismatch_message">Үндсэн апп-ны хувилбар (%2$s) нь патч хийсэн апп-ны хувилбартай (%1$s) тохирохгүй байна. Тохирох үндсэн хувилбарыг mount хийгээд дахин оролдоно уу</string>
     <string name="mount_stock_restore_failed_message">Android хадгалсан эх APK-г татгалзлаа. Тохирох стандарт хувилбарыг суулгаад, Mount-ийг дахин оролдоно уу</string>
     <string name="mount_stock_mismatch_message">Суурилуулсан аппликейшн нь эх хувилбар биш байна. Эх APK-г сонгох эсвэл үйлдвэрийн хувилбарыг дахин суулгаад Mount-ийг дахин оролдоно уу</string>
+    <string name="mount_downgrade_title">Хуучин хувилбарыг суулгах уу?</string>
+    <string name="mount_downgrade_message">%1$s %2$s суулгагдсан байна. Энэхүү нөхөвчийг ачаалах нь хуучин %3$s хувилбарыг дээрээс нь суулгах бөгөөд аппликейшны өгөгдлийг хадгалах болно</string>
+    <string name="mount_downgrade_notice">Шинэ хувилбараар хадгалсан өгөгдөл хуучин хувилбарт нээгдэхгүй байж болзошгүй бөгөөд өгөгдлийг цэвэрлэх хүртэл аппликейшн эхлэх үед гацах магадлалтай</string>
     <string name="installer_status_shizuku_unsupported">Суулгасан Shizuku хувилбар дэмжигдэхгүй байна</string>
     <string name="installer_action_open_shizuku">Shizuku-г нээх</string>
     <string name="installer_hint_generic">Суурилуулалт амжилтгүй боллоо. Дахин оролдох эсвэл өөр суурилуулагч сонгоно уу</string>
@@ -1170,7 +1192,7 @@ morphe_header_custom_dark.png
     <string name="settings_auto_uninstall_warning_title">Автоматаар устгахыг идэвхжүүлэх үү?</string>
     <string name="settings_auto_uninstall_warning_message">Shizuku-ийн автоматаар суулгах явцад Android гарын үсгийн зөрчил илрүүлвэл, Morphe патч хийсэн APK-г суулгахаас өмнө одоо байгаа аппликейшнийг устгана</string>
     <string name="settings_auto_uninstall_warning_risk">Энэ нь аппликейшний өгөгдлийг устгаж болзошгүй. Устгасны дараа патч хийсэн APK суулгаж чадахгүй бол өмнөх аппликейшн аль хэдийн устсан байж болзошгүй</string>
-    <string name="installer_shizuku_status_action">Shizuku-ийн төлөв байдлыг шалгах</string>
+    <string name="installer_shizuku_status_action">Төлөв</string>
     <string name="installer_shizuku_status_title">Shizuku-ийн төлөв</string>
     <string name="installer_shizuku_status_ready">Бэлэн</string>
     <string name="installer_shizuku_status_issue">Анхаарал шаардлагатай</string>
@@ -1379,6 +1401,8 @@ morphe_header_custom_dark.png
     <string name="settings_system_apk_download_helper_open_directly_description">Татаж авах зааврыг алгасаад итгэмжлэгдсэн туслахыг нээнэ</string>
     <string name="settings_system_apk_download_helper_auto_batch">APK файлуудыг багцаар автоматаар татаж авах</string>
     <string name="settings_system_apk_download_helper_auto_batch_description">Дарааллын бүх апп-ыг нөхцөл бүрт дэмжигдэх хамгийн сүүлийн хувилбартай эсэхийг шалгаж, хэрэв байхгүй эсвэл хуучин байвал хамгийн эхний итгэмжлэгдсэн туслах ашиглан татаж авна</string>
+    <string name="settings_system_apk_download_helper_auto_unverifiable">Баталгаажаагүй APK-нуудыг автоматаар татаж авах</string>
+    <string name="settings_system_apk_download_helper_auto_unverifiable_description">Morphe-ийн шалгах боломжгүй гарын үсэгтэй APK-нуудыг мөн татаж авах тул өөрчлөлт оруулсан файлыг илрүүлж чадахгүй</string>
     <!-- File Picker -->
     <string name="file_picker_no_files">Энд файл байхгүй байна</string>
     <string name="file_picker_read_error">Энэхүү хавтсыг унших боломжгүй</string>

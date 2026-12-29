@@ -38,14 +38,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import app.morphe.manager.R
 import app.morphe.manager.data.room.apps.installed.trackingKey
+import app.morphe.manager.domain.apk.exportFileName
 import app.morphe.manager.domain.batch.*
 import app.morphe.manager.domain.bundles.PatchBundleSource.Extensions.usesPrerelease
+import app.morphe.manager.domain.installer.shareApks
 import app.morphe.manager.ui.model.AppChangelogRequest
+import app.morphe.manager.ui.model.PatcherErrorInfo
 import app.morphe.manager.ui.screen.home.*
 import app.morphe.manager.ui.screen.patcher.ExpertPatchingInProgress
-import app.morphe.manager.ui.screen.patcher.PatcherErrorDialog
-import app.morphe.manager.ui.screen.patcher.PatcherErrorInfo
 import app.morphe.manager.ui.screen.patcher.PatchRunReportDialog
+import app.morphe.manager.ui.screen.patcher.PatcherErrorDialog
 import app.morphe.manager.ui.screen.patcher.PatchingBackgroundSpeedEffect
 import app.morphe.manager.ui.screen.patcher.PostPatchPromptDialogs
 import app.morphe.manager.ui.screen.patcher.SimplePatchingInProgress
@@ -54,6 +56,8 @@ import app.morphe.manager.ui.screen.settings.system.InstallerFlowDialogs
 import app.morphe.manager.ui.screen.settings.system.PrePatchInstallerDialog
 import app.morphe.manager.ui.screen.shared.*
 import app.morphe.manager.ui.screen.sources.AppChangelogHost
+import app.morphe.manager.ui.theme.AppCardColorDefaults
+import app.morphe.manager.ui.theme.downloadColor
 import app.morphe.manager.ui.viewmodel.BatchPatcherViewModel
 import app.morphe.manager.ui.viewmodel.HomeApps
 import app.morphe.manager.ui.viewmodel.InstallQueueRequest
@@ -93,8 +97,6 @@ fun BatchPatcherScreen(
     LaunchedEffect(targets) {
         viewModel.ensurePlan(targets)
     }
-
-    KeepScreenOn(state?.isActive == true)
 
     val openApkPicker = rememberAdaptiveFilePicker(
         mimeTypes = APK_FILE_MIME_TYPES,
@@ -465,7 +467,7 @@ fun BatchPatcherScreen(
     DialogHost(target = reportItem) { item ->
         item.report?.let { report ->
             PatchRunReportDialog(
-                title = item.appName,
+                title = item.shownName,
                 packageName = item.packageName,
                 report = report,
                 onDismiss = { reportItem = null }
@@ -532,7 +534,6 @@ fun BatchPatcherScreen(
                         if (useExpertMode) {
                             ExpertPatchingInProgress(
                                 progress = { displayProgress.value },
-                                patchesProgress = shownRun.patchesProgress,
                                 patchProgress = shownRun,
                                 packageName = shownPackageName,
                                 queueHeader = { BatchRunHeader(state = current) },
@@ -544,7 +545,6 @@ fun BatchPatcherScreen(
                             val longStepWarning by shownRun.showLongStepWarning.collectAsStateWithLifecycle()
                             SimplePatchingInProgress(
                                 progress = { displayProgress.value },
-                                patchesProgress = shownRun.patchesProgress,
                                 patchProgress = shownRun,
                                 showLongStepWarning = longStepWarning,
                                 queueHeader = { BatchRunHeader(state = current) },
@@ -841,7 +841,7 @@ private fun BatchRunHeader(state: BatchRunState) {
             targetState = state.position to state.total,
             transitionSpec = Animations.counterTransitionSpec,
             label = "batch_run_counter"
-        ) { (position, total) ->
+        ) { [position, total] ->
             Text(
                 text = stringResource(
                     R.string.batch_patch_progress_counter,
@@ -892,7 +892,7 @@ private fun BatchPolicyCard(
     runnableCount: Int,
     onPolicyChange: (BatchInstallPolicy) -> Unit
 ) {
-    val (title, subtitle) = when (mountCount) {
+    val [title, subtitle] = when (mountCount) {
         0 -> R.string.batch_patch_policy_install to R.string.batch_patch_policy_install_description
         runnableCount -> R.string.batch_patch_policy_mount to R.string.batch_patch_policy_mount_description
         else -> R.string.batch_patch_policy_install_mount to R.string.batch_patch_policy_install_mount_description
@@ -953,6 +953,7 @@ private fun BatchItemCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 AppIcon(
+                    packageInfo = item.patchedBuild?.packageInfo,
                     packageName = item.id,
                     storePackageName = item.packageName,
                     contentDescription = null,
@@ -966,7 +967,7 @@ private fun BatchItemCard(
                     // The name gets a line to itself: badges beside it grow with translation
                     // and would push it out of the card entirely
                     Text(
-                        text = item.appName,
+                        text = item.shownName,
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Medium,
                         color = dialogTextColor(),
@@ -1073,7 +1074,7 @@ private fun BatchItemCard(
                         )
                     }
 
-                    // Why Start will not fetch the APK this app is waiting for
+                    // Why Start will not fetch the APK this app is missing or behind on
                     autoDownloadSkip?.reasonRes?.takeIf { editable }?.let { reason ->
                         Text(
                             text = stringResource(reason),
@@ -1299,7 +1300,7 @@ private fun itemDetails(item: BatchPatchItem): String = when (item.state) {
 /** Compact status pill, sized to its text so the app name keeps the rest of the row. */
 @Composable
 private fun BatchStateBadge(state: BatchItemState) {
-    val (labelRes, tone) = when (state) {
+    val [labelRes, tone] = when (state) {
         BatchItemState.READY -> R.string.ready to SemanticTone.Primary
         BatchItemState.RUNNING -> R.string.patching to SemanticTone.Primary
         BatchItemState.SUCCEEDED -> R.string.done to SemanticTone.Success

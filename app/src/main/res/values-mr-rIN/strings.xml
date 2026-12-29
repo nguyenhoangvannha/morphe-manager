@@ -68,6 +68,7 @@
     <string name="home_update_success">स्रोतांमधील सुधारणा पूर्ण झाली</string>
     <string name="home_update_success_subtitle">तुमचे स्त्रोत अद्ययावत आहेत.</string>
     <string name="home_sources_are_loading">स्त्रोत लोड होत आहेत, कृपया वाट पहा</string>
+    <string name="home_sources_no_patches">सक्षम केलेल्या कोणत्याही स्रोतांमध्ये पॅच नाहीत</string>
     <string name="home_search_apps">ॲप्स शोधा</string>
     <string name="list_options_title">क्रमवारी लावा आणि फिल्टर करा</string>
     <string name="list_options_state_description">%1$s नुसार क्रमवारीबद्ध, %2$s नुसार फिल्टर केलेले</string>
@@ -102,7 +103,6 @@
     <string name="home_category_name">श्रेणीचे नाव</string>
     <string name="home_category_name_description">होम स्क्रीन तिच्या ॲप्सना या नावाखाली गटबद्ध करते</string>
     <string name="home_category_move_to">श्रेणीत हलवा</string>
-    <string name="home_category_move_selected_title">निवडलेले ॲप्स हलवा</string>
     <!-- %s is the name of the category -->
     <string name="home_category_delete_title">%s हटवायचे का?</string>
     <!-- %s is the name of the category the apps fall back to -->
@@ -177,6 +177,10 @@
     <string name="sources_sort_manual_hint">पुन्हा क्रमवारी लावण्यासाठी स्रोतावर दाबून ठेवा</string>
     <string name="sources_sort_last_updated">शेवटची अपडेट</string>
     <string name="sources_sort_enabled_first">सक्षम केलेले प्रथम</string>
+    <string name="sources_group_categories_hint">स्रोत श्रेणीमध्ये हलवण्यासाठी स्रोतावर दीर्घ दाबा</string>
+    <string name="sources_category_name_description">स्रोत पृष्ठ आपले स्रोत या नावाखाली गटबद्ध करते</string>
+    <!-- %s is the name of the category the sources fall back to -->
+    <string name="sources_category_delete_moves_sources">त्याचे स्रोत पुन्हा &lt;b&gt;%s&lt;/b&gt; वर हलवले जातात</string>
     <string name="sources_patches_source_disabled_hint">हा स्रोत अक्षम आहे. त्याचे पॅच संदर्भासाठी सूचीबद्ध आहेत आणि लागू केले जात नाहीत</string>
     <string name="sources_management_open_in_browser">लिंक बाहेर नेटवर उघडा</string>
     <string name="sources_management_report_issue">समस्या नोंदवा</string>
@@ -213,7 +217,7 @@
     <string name="sources_management_source_blocked_badge">अवरोधित</string>
     <string name="sources_management_metadata_unavailable">मेटाडेटा उपलब्ध नाही</string>
     <string name="sources_management_bundle_missing_badge">डाउनलोड केलेले नाही</string>
-    <string name="sources_management_metadata_unavailable_hint">दूरस्थ मेटाडेटा फाइल उपलब्ध नाही. स्थापित बंडलसह पॅचिंग अजूनही कार्य करते, परंतु या स्रोतासाठी स्वयंचलित अद्यतन अक्षम केले आहे</string>
+    <string name="sources_management_metadata_unavailable_hint">ताज्या रिलीजची तपासणी होऊ शकली नाही. स्थापित बंडलसह पॅचिंग अजूनही चालू आहे, आणि पुढील अपडेट तपासणी पुन्हा प्रयत्न करेल</string>
     <string name="sources_management_metadata_unavailable_hint_missing">पॅच बंडल डाउनलोड करता आले नाही. स्रोत URL चुकीचा असू शकतो किंवा फाइल अस्तित्वात नाही</string>
     <string name="sources_management_metadata_unavailable_hint_missing_editable">पॅच बंडल डाउनलोड करता आले नाही. स्रोत URL चुकीचा असू शकतो किंवा फाइल अस्तित्वात नाही. ते बदलण्यासाठी टॅप करा</string>
     <string name="sources_management_outdated_manager_badge">Morphe अद्यतनित करा</string>
@@ -223,6 +227,8 @@
     <string name="sources_management_signed_by">याद्वारे स्वाक्षरित</string>
     <string name="sources_management_signing_key_changed_badge">की बदलली</string>
     <string name="sources_management_signing_key_changed_hint">नवीनतम रिलीज या स्त्रोताने आधी वापरलेल्या की द्वारे स्वाक्षरित नाही, म्हणून ते इंस्टॉल केले गेले नाही. त्याचे पुनरावलोकन करण्यासाठी टॅप करा</string>
+    <string name="sources_management_release_incomplete_badge">तुटलेली रिलीज</string>
+    <string name="sources_management_release_incomplete_hint">ताज्या रिलीजमध्ये Morphe लोड करू शकेल असे कोणतेही पॅचेस नाहीत, त्यामुळे ते स्थापित केले गेले नाही. त्याच्या लेखकाने दुरुस्त केलेली रिलीज प्रकाशित करणे आवश्यक आहे</string>
     <string name="sources_management_source_enabled">स्रोत सक्षम केले</string>
     <string name="sources_management_source_disabled">स्रोत अक्षम केले</string>
     <string name="sources_management_source_updating">स्रोत अद्यतनित करत आहे</string>
@@ -262,6 +268,8 @@
     <string name="sources_local_network_denied">जवळपासची उपकरणे परवानगीशिवाय तुमच्या स्थानिक नेटवर्कवरील स्त्रोत अपडेट केले जाऊ शकत नाहीत</string>
     <string name="sources_signing_key_changed_named">\'%s\' अपडेट केले नाही कारण त्याची नवीनतम रिलीज त्याच्या आधी वापरलेल्या की ने स्वाक्षरी केलेली नाही</string>
     <string name="sources_signing_key_changed_local">ही फाईल या स्त्रोताने पूर्वी वापरलेल्या की ने स्वाक्षरित केलेली नाही. यावर विश्वास ठेवण्यासाठी, स्त्रोत हटवा आणि फाईल पुन्हा जोडा</string>
+    <string name="sources_release_incomplete_named">\'%s\' अपडेट केले गेले नाही कारण त्याच्या ताज्या रिलीजमध्ये Morphe लोड करू शकेल असे कोणतेही पॅचेस नाहीत</string>
+    <string name="sources_release_incomplete_local">या फाईलमध्ये Morphe लोड करू शकेल असे कोणतेही पॅचेस नाहीत. ही फाईल बहुधा Android सपोर्टशिवाय तयार करण्यात आली आहे</string>
     <string name="sources_signing_key_trust_title">नवीन की वर विश्वास ठेवायचा आहे का?</string>
     <string name="sources_signing_key_trust_message">नवीनतम रिलीज वेगळ्या की ने स्वाक्षरित केलेले आहे. एकतर डेव्हलपरने त्यांची की बदलली आहे, किंवा दुसऱ्या कोणीतरी हे रिलीज प्रकाशित केले आहे. डेव्हलपरने नवीन की बद्दल घोषणा केली असल्यासच यावर विश्वास ठेवा</string>
     <string name="sources_signing_key_trust_message_unsigned">नवीनतम रिलीज स्वाक्षरित केलेले नाही. एकतर डेव्हलपरने रिलीज स्वाक्षरित करणे थांबवले आहे, किंवा दुसऱ्या कोणीतरी हे रिलीज प्रकाशित केले आहे. डेव्हलपरने तशी घोषणा केली असल्यासच यावर विश्वास ठेवा</string>
@@ -379,10 +387,13 @@
     <string name="expert_mode_selected_only_on">फक्त निवडलेले पॅच दाखवत आहे</string>
     <string name="expert_mode_selected_only_off">सर्व पॅच दाखवत आहे</string>
     <string name="expert_mode_universal_patches">युनिव्हर्सल पॅच</string>
+    <!-- Heads the app versions that the patches listed under it are made for -->
+    <string name="app_patches_compatible_versions">सुसंगत आवृत्त्या</string>
     <string name="expert_mode_new_patches">नवीन</string>
     <string name="expert_mode_options_customized">सानुकूलित</string>
     <string name="expert_mode_patch_required_by_installer">निवडलेल्या इन्स्टॉल टार्गेटसाठी आवश्यक</string>
     <string name="expert_mode_patch_unavailable_for_installer">निवडलेल्या इन्स्टॉल टार्गेटसाठी उपलब्ध नाही</string>
+    <string name="expert_mode_patch_unavailable_for_architecture">%s साठी APK बिल्ड करणे आवश्यक आहे</string>
     <string name="expert_mode_multiple_sources_warning_title">एकापेक्षा जास्त पॅच स्रोत निवडले आहेत</string>
     <string name="expert_mode_multiple_sources_warning_conflict">वेगवेगळ्या स्रोतांकडून मिळालेले पॅचेस एकत्र काम करण्यासाठी बनवलेले नसतात आणि त्यांच्यात संघर्ष होऊ शकतो किंवा ॲप बंद पडू शकते</string>
     <!-- Home Screen - Home Sub-Dialogs -->
@@ -399,6 +410,10 @@
 
 सर्वोत्तम परिणामांसाठी, हे ॲप &lt;b&gt;full APK&lt;/b&gt; पॅच करण्याची शिफारस करते"</string>
     <string name="home_split_apk_warning_pick_another">दुसरा APK निवडा</string>
+    <string name="home_foreign_abi_warning_title">दुसऱ्या उपकरणासाठी APK</string>
+    <string name="home_foreign_abi_warning_message">"या APK मध्ये फक्त &lt;b&gt;%1$s&lt;/b&gt; साठी नेटिव्ह कोड आहे, जो हे उपकरण (&lt;b&gt;%2$s&lt;/b&gt;) चालवू शकत नाही.
+
+पॅच केलेले ॲप येथे इंस्टॉल होणार नाही. त्याऐवजी या उपकरणासाठी बिल्ड केलेला APK निवडा"</string>
     <string name="home_dialog_unsupported_version_experimental_label">प्रायोगिक</string>
     <string name="home_dialog_unsupported_version_experimental_description">या आवृत्तीमध्ये प्रायोगिक समर्थन आहे आणि ती अस्थिर किंवा अपूर्ण असू शकते</string>
     <string name="morphe_experimental_app_version_dialog_title">तुम्ही प्रयोग करू इच्छिता? 🧪</string>
@@ -839,6 +854,7 @@
     <!-- Settings -->
     <string name="appearance">स्वरूप</string>
     <string name="system">सिस्टम</string>
+    <string name="automatic">स्वयंचलित</string>
     <!-- Settings - Appearance Tab - Background animation -->
     <string name="settings_appearance_background">पार्श्वभूमी ॲनिमेशन</string>
     <string name="settings_appearance_background_description">अॅपच्या स्क्रीन्सच्या मागे चालणारे अॅनिमेशन</string>
@@ -887,6 +903,9 @@
     <!-- Settings - Appearance Tab - Language Selector -->
     <string name="settings_appearance_app_language">ॲप भाषा</string>
     <string name="settings_appearance_app_language_current">वर्तमान भाषा</string>
+    <!-- The language that changelogs and patch descriptions, written in English, are translated into -->
+    <string name="settings_appearance_translation_language">मजकूर यामध्ये अनुवादित करा</string>
+    <string name="settings_appearance_translation_language_automatic_description">अ‍ॅपची भाषा, किंवा अ‍ॅप इंग्रजीत असताना उपकरणाची भाषा</string>
     <string name="settings_appearance_translate">Morphe चे भाषांतर करण्यास मदत करा</string>
     <string name="settings_appearance_translations_info_title">काही भाषांसाठी भाषांतरे गहाळ किंवा अपूर्ण असू शकतात</string>
     <!-- Settings - Appearance Tab - Interface Scale -->
@@ -1082,23 +1101,23 @@ morphe_adaptive_monochrome_custom.xml
     <!-- Settings - Advanced Tab - Patch Options Section: Custom Header -->
     <string name="settings_advanced_patch_options_custom_header">कस्टम हेडर लोगो</string>
     <string name="settings_advanced_patch_options_custom_header_description">हेडर लोगो बदलतो</string>
-    <string name="settings_advanced_patch_options_custom_header_instruction">"इमेज हेडर लोगो म्हणून वापरण्यासाठी फोल्डर.
+    <string name="settings_advanced_patch_options_custom_header_instruction">"कस्टम हेडर लोगो म्हणून वापरण्यासाठी प्रतिमा असलेला फोल्डर.
 
- डिव्हाइसच्या DPI नुसार फोल्डरमध्ये खालीलपैकी एक किंवा अधिक फोल्डर असणे आवश्यक आहे:
+डिव्हाइसच्या DPI नुसार, फोल्डरमध्ये खालीलपैकी एक किंवा अधिक फोल्डर्स असणे आवश्यक आहे:
 - drawable-hdpi
 - drawable-xhdpi
 - drawable-xxhdpi
 - drawable-xxxhdpi
 
-प्रत्येक फोल्डरमध्ये खालील फाईल्स असणे आवश्यक आहे:
+प्रत्येक फोल्डरमध्ये खालील सर्व फाइल्स असणे आवश्यक आहे:
 morphe_header_custom_light.png
 morphe_header_custom_dark.png
 
-इमेजचे परिमाण खालीलप्रमाणे असणे आवश्यक आहे:
+प्रतिमांचे आकार खालीलप्रमाणे असावेत:
 - drawable-hdpi: 194x72 px
 - drawable-xhdpi: 258x96 px
 - drawable-xxhdpi: 387x144 px
-- drawable-xxxhdpi: 512x192 px"</string>
+- drawable-xxxhdpi: 516x192 px"</string>
     <!-- Settings - Advanced Tab - Patch Options Section: Hide Shorts -->
     <string name="settings_advanced_patch_options_hide_shorts_app_shortcut">शॉर्ट्स ॲप शॉर्टकट लपवा</string>
     <string name="settings_advanced_patch_options_hide_shorts_app_shortcut_description">लाँचरच्या दीर्घ-दाब मेनूमधून शॉर्ट्स काढून टाकते</string>
@@ -1126,6 +1145,9 @@ morphe_header_custom_dark.png
     <string name="mount_version_mismatch_message">स्टॉक ॲप आवृत्ती (%2$s) पॅच केलेल्या ॲप आवृत्तीशी जुळत नाही (%1$s). जुळणारी स्टॉक आवृत्ती माउंट करा, नंतर पुन्हा प्रयत्न करा</string>
     <string name="mount_stock_restore_failed_message">Android ने जतन केलेले मूळ APK नाकारले. संबंधित स्टॉक आवृत्ती स्थापित करा, नंतर पुन्हा माउंट करण्याचा प्रयत्न करा.</string>
     <string name="mount_stock_mismatch_message">इन्स्टॉल केलेले ॲप मूळ नाही. मूळ APK निवडा किंवा स्टॉक व्हर्जन पुन्हा इन्स्टॉल करा, त्यानंतर पुन्हा Mount करण्याचा प्रयत्न करा</string>
+    <string name="mount_downgrade_title">जुनी आवृत्ती इंस्टॉल करायची आहे?</string>
+    <string name="mount_downgrade_message">%1$s %2$s इंस्टॉल आहे. हा पॅच माउंट केल्यास जुनी आवृत्ती %3$s त्यावर इंस्टॉल होईल आणि ॲप डेटा सुरक्षित राहील</string>
+    <string name="mount_downgrade_notice">नवीन आवृत्तीद्वारे सेव्ह केलेला डेटा जुन्या आवृत्तीमध्ये उघडणार नाही, आणि डेटा क्लियर करेपर्यंत ॲप सुरू होताना क्रॅश होऊ शकते</string>
     <string name="installer_status_shizuku_unsupported">स्थापित Shizuku आवृत्ती समर्थित नाही</string>
     <string name="installer_action_open_shizuku">Shizuku उघडा</string>
     <string name="installer_hint_generic">स्थापना अयशस्वी झाली. पुन्हा प्रयत्न करा किंवा दुसरा इंस्टॉलर स्विच करा</string>
@@ -1169,7 +1191,7 @@ morphe_header_custom_dark.png
     <string name="settings_auto_uninstall_warning_title">ऑटो-अनइंस्टॉल सक्षम करायचे?</string>
     <string name="settings_auto_uninstall_warning_message">Android Shizuku ऑटो-इंस्टॉल दरम्यान सिग्नेचर संघर्ष नोंदवल्यास, Morphe पॅच केलेले APK इंस्टॉल करण्यापूर्वी विद्यमान ॲप अनइंस्टॉल करेल</string>
     <string name="settings_auto_uninstall_warning_risk">यामुळे ॲप डेटा काढला जाऊ शकतो. पॅच केलेले APK अनइंस्टॉल केल्यानंतर इंस्टॉल करण्यात अयशस्वी झाल्यास, मागील ॲप आधीच काढले गेले असू शकते.</string>
-    <string name="installer_shizuku_status_action">Shizuku स्थिती तपासा</string>
+    <string name="installer_shizuku_status_action">स्थिती</string>
     <string name="installer_shizuku_status_title">Shizuku स्थिती</string>
     <string name="installer_shizuku_status_ready">तयार</string>
     <string name="installer_shizuku_status_issue">लक्ष देण्याची आवश्यकता आहे</string>
@@ -1378,6 +1400,8 @@ morphe_header_custom_dark.png
     <string name="settings_system_apk_download_helper_open_directly_description">डाउनलोड सूचना वगळते आणि विश्वासार्ह हेल्पर उघडते</string>
     <string name="settings_system_apk_download_helper_auto_batch">बॅचमध्ये स्वयंचलितपणे APK डाउनलोड करा</string>
     <string name="settings_system_apk_download_helper_auto_batch_description">रांगेतील प्रत्येक ॲपसाठी त्याच्या पॅचेसद्वारे समर्थित नवीनतम आवृत्ती तपासते आणि ती उपलब्ध नसल्यास किंवा जुनी असल्यास पहिल्या विश्वसनीय हेल्परद्वारे डाउनलोड करते</string>
+    <string name="settings_system_apk_download_helper_auto_unverifiable">अपुष्ट APKs स्वयंचलितपणे डाउनलोड करा</string>
+    <string name="settings_system_apk_download_helper_auto_unverifiable_description">असे APKs देखील डाउनलोड करते ज्यांची स्वाक्षरी Morphe तपासू शकत नाही, त्यामुळे सुधारित फाईल ओळखली जाणार नाही</string>
     <!-- File Picker -->
     <string name="file_picker_no_files">येथे कोणतीही फाईल नाही</string>
     <string name="file_picker_read_error">ही निर्देशिका वाचता येत नाही</string>

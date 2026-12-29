@@ -10,16 +10,20 @@
 
 package app.morphe.manager.domain.bundles
 
+import android.util.Log
 import androidx.compose.runtime.Stable
 import app.morphe.manager.domain.repository.PatchBundleHeldBackException
 import app.morphe.manager.patcher.patch.PatchBundle
 import app.morphe.manager.util.CodeHost
 import app.morphe.manager.util.FilenameUtils
 import app.morphe.manager.util.JSON_EXTENSION
+import app.morphe.manager.util.LOG_TAG
 import app.morphe.manager.util.MORPHE_GITHUB_ORG
 import app.morphe.manager.util.MPP_EXTENSION
 import app.morphe.manager.util.SourceUrl
+import app.morphe.manager.util.moveOver
 import app.morphe.manager.util.requireCompleteZip
+import app.morphe.manager.util.writeTextAtomically
 import app.morphe.patcher.patch.PatchBundleSignature
 import java.io.File
 import java.io.IOException
@@ -132,9 +136,7 @@ sealed class PatchBundleSource(
 
     /**
      * Installs a new patches.jar by writing it to a staging file that replaces the installed one
-     * only once it is complete. Metadata is reloaded while downloads are still running, and a
-     * reader must never observe the container half-written or writable - Android 14+ rejects a
-     * writable dex container outright.
+     * only once it is complete, see [moveIntoPlace].
      *
      * [write] receives the staging file and is responsible for filling it. [publishedKey] is the
      * key the source declares, see [requireTrustedSigner].
@@ -150,19 +152,40 @@ sealed class PatchBundleSource(
             runCatching { staging.setWritable(true, true) }
             runCatching { staging.delete() }
             write(staging)
-            val signer = requireTrustedSigner(staging, context, publishedKey)
-            staging.setReadOnly()
-            // Replaces the installed bundle in a single step, so readers see either the old
-            // file or the new one
-            if (!staging.renameTo(patchesFile)) {
+            if (!moveIntoPlace(staging, context, publishedKey)) {
                 throw IOException("$context could not replace the installed patch bundle")
             }
-            pinSigningKey(signer)
         } catch (t: Throwable) {
             runCatching { staging.setWritable(true, true) }
             runCatching { staging.delete() }
             throw t
         }
+    }
+
+    /**
+     * Makes [file] the installed patches.jar once it passes every check, so a broken or untrusted
+     * file never takes the place of a working bundle. Metadata is reloaded while downloads are
+     * still running, and a reader must never observe the container half-written or writable -
+     * Android 14+ rejects a writable dex container outright.
+     *
+     * @return False if [file] could not be moved, which leaves it where it was and writable again.
+     */
+    protected fun moveIntoPlace(file: File, context: String, publishedKey: String? = null): Boolean {
+        directory.mkdirs()
+        val signer = requireTrustedSigner(file, context, publishedKey)
+        PatchBundle.requireDex(file)
+        file.setReadOnly()
+        // Replaces the installed bundle in a single step, so readers see either the old file or
+        // the new one
+        try {
+            file.moveOver(patchesFile)
+        } catch (e: IOException) {
+            Log.w(LOG_TAG, "$context could not be moved into place", e)
+            runCatching { file.setWritable(true, true) }
+            return false
+        }
+        pinSigningKey(signer)
+        return true
     }
 
     /**
@@ -174,7 +197,7 @@ sealed class PatchBundleSource(
      * @throws SecurityException If the signature does not match the content of [file].
      * @throws PatchBundleSignerChangedException If [file] is not signed by the expected key.
      */
-    protected fun requireTrustedSigner(file: File, context: String, publishedKey: String? = null): String? {
+    private fun requireTrustedSigner(file: File, context: String, publishedKey: String? = null): String? {
         // Also catches a page served in place of the bundle, and deletes what is not one
         file.requireCompleteZip(context)
         val signer = PatchBundleSignature.verify(file)
@@ -185,9 +208,12 @@ sealed class PatchBundleSource(
     }
 
     /** Pins [signer] as [signingKey], so later bundles must be signed by it too. */
-    protected fun pinSigningKey(signer: String?) {
-        if (signer != null && signer != readSigningKey()) signingKeyFile.writeText(signer)
+    private fun pinSigningKey(signer: String?) {
+        if (signer != null && signer != readSigningKey()) writeSigningKey(signer)
     }
+
+    // A file left empty by a write cut short would read as no key, and any bundle would be taken
+    private fun writeSigningKey(signer: String) = signingKeyFile.writeTextAtomically(signer)
 
     /** [signingKey] as it is now, which a key trusted since this source was loaded changes. */
     protected fun readSigningKey() =
@@ -198,7 +224,7 @@ sealed class PatchBundleSource(
      * A null [signer] lets the source take unsigned bundles again.
      */
     fun trustSigningKey(signer: String?) {
-        if (signer == null) signingKeyFile.delete() else signingKeyFile.writeText(signer)
+        if (signer == null) signingKeyFile.delete() else writeSigningKey(signer)
     }
 
     sealed interface State {

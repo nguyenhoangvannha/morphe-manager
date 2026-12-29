@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import app.morphe.manager.R
+import app.morphe.manager.notification.UserMessages
 import app.morphe.manager.patcher.patch.PatchInfo
 import app.morphe.manager.patcher.patch.PatchLockState
 import app.morphe.manager.patcher.patch.blocksToggle
@@ -139,7 +140,7 @@ internal fun PatchCard(
     buildsClone: Boolean = false,
     hasRequiredOptionsMissing: Boolean = false,
     hasCustomOptions: Boolean = false,
-    lockState: PatchLockState = PatchLockState.NONE,
+    lockState: PatchLockState = PatchLockState.None,
     onToggle: () -> Unit,
     onConfigureOptions: () -> Unit,
     hasOptions: Boolean,
@@ -161,9 +162,11 @@ internal fun PatchCard(
 
     val messages = koinInject<UserMessages>()
     val lockedMessage = when (lockState) {
-        PatchLockState.LOCKED_ON  -> stringResource(R.string.expert_mode_patch_required_by_installer)
-        PatchLockState.LOCKED_OFF -> stringResource(R.string.expert_mode_patch_unavailable_for_installer)
-        PatchLockState.NONE       -> null
+        PatchLockState.LockedOn     -> stringResource(R.string.expert_mode_patch_required_by_installer)
+        is PatchLockState.LockedOff -> lockState.neededAbis.takeIf { it.isNotEmpty() }
+            ?.let { stringResource(R.string.expert_mode_patch_unavailable_for_architecture, it.joinToString()) }
+            ?: stringResource(R.string.expert_mode_patch_unavailable_for_installer)
+        PatchLockState.None         -> null
     }
     val onCardClick: () -> Unit = if (lockState.blocksToggle(isEnabled) && lockedMessage != null) {
         { messages.show(lockedMessage) }
@@ -306,9 +309,9 @@ internal fun PatchCard(
                     ) {
                         Icon(
                             imageVector = when (lockState) {
-                                PatchLockState.LOCKED_ON  -> MaterialSymbols.Rounded.Lock
-                                PatchLockState.LOCKED_OFF -> MaterialSymbols.Rounded.Block
-                                PatchLockState.NONE       -> MaterialSymbols.Rounded.Lock
+                                PatchLockState.LockedOn     -> MaterialSymbols.Rounded.Lock
+                                is PatchLockState.LockedOff -> MaterialSymbols.Rounded.Block
+                                PatchLockState.None         -> MaterialSymbols.Rounded.Lock
                             },
                             contentDescription = null,
                             modifier = Modifier.size(14.dp),

@@ -103,7 +103,6 @@
     <string name="home_category_name">Nazwa kategorii</string>
     <string name="home_category_name_description">Ekran główny grupuje swoje aplikacje pod tą nazwą</string>
     <string name="home_category_move_to">Przenieś do kategorii</string>
-    <string name="home_category_move_selected_title">Przenieś wybrane aplikacje</string>
     <!-- %s is the name of the category -->
     <string name="home_category_delete_title">Usunąć kategorię %s?</string>
     <!-- %s is the name of the category the apps fall back to -->
@@ -178,6 +177,10 @@
     <string name="sources_sort_manual_hint">Przytrzymaj źródło, aby zmienić kolejność</string>
     <string name="sources_sort_last_updated">Ostatnia aktualizacja</string>
     <string name="sources_sort_enabled_first">Najpierw włączone</string>
+    <string name="sources_group_categories_hint">Przytrzymaj źródło, aby przenieść je do kategorii</string>
+    <string name="sources_category_name_description">Strona źródeł grupuje swoje źródła pod tą nazwą</string>
+    <!-- %s is the name of the category the sources fall back to -->
+    <string name="sources_category_delete_moves_sources">Jej źródła wrócą do &lt;b&gt;%s&lt;/b&gt;</string>
     <string name="sources_patches_source_disabled_hint">To źródło jest wyłączone. Jego modyfikacje są wyświetlane w celach informacyjnych i nie są stosowane</string>
     <string name="sources_management_open_in_browser">Otwórz w przeglądarce</string>
     <string name="sources_management_report_issue">Zgłoś problem</string>
@@ -214,7 +217,7 @@
     <string name="sources_management_source_blocked_badge">Zablokowane</string>
     <string name="sources_management_metadata_unavailable">Brak metadanych</string>
     <string name="sources_management_bundle_missing_badge">Nie pobrano</string>
-    <string name="sources_management_metadata_unavailable_hint">Zdalny plik metadanych jest niedostępny. Modyfikowanie przy użyciu zainstalowanego pakietu nadal działa, ale automatyczna aktualizacja dla tego źródła została wyłączona</string>
+    <string name="sources_management_metadata_unavailable_hint">Nie udało się sprawdzić najnowszego wydania. Modyfikowanie przy użyciu zainstalowanego pakietu nadal działa, a kolejne sprawdzenie aktualizacji spróbuje ponownie</string>
     <string name="sources_management_metadata_unavailable_hint_missing">Nie udało się pobrać pakietu modyfikacji. Adres źródła może być nieprawidłowy lub plik nie istnieje</string>
     <string name="sources_management_metadata_unavailable_hint_missing_editable">Nie udało się pobrać pakietu modyfikacji. Adres źródła może być nieprawidłowy lub plik nie istnieje. Dotknij, aby go zmienić</string>
     <string name="sources_management_outdated_manager_badge">Zaktualizuj Morphe</string>
@@ -225,6 +228,8 @@
     <string name="sources_management_signed_by">Podpisano przez</string>
     <string name="sources_management_signing_key_changed_badge">Zmieniono klucz</string>
     <string name="sources_management_signing_key_changed_hint">Najnowsze wydanie nie zostało podpisane kluczem używanym wcześniej przez to źródło, dlatego nie zostało zainstalowane. Dotknij, aby je przejrzeć</string>
+    <string name="sources_management_release_incomplete_badge">Uszkodzone wydanie</string>
+    <string name="sources_management_release_incomplete_hint">Najnowsze wydanie nie zawiera modyfikacji, które Morphe może wczytać, dlatego nie zostało zainstalowane. Jego autor musi opublikować poprawioną wersję</string>
     <string name="sources_management_source_enabled">Źródło włączone</string>
     <string name="sources_management_source_disabled">Źródło wyłączone</string>
     <string name="sources_management_source_updating">Aktualizowanie źródła</string>
@@ -264,6 +269,8 @@
     <string name="sources_local_network_denied">Nie można zaktualizować źródeł w sieci lokalnej bez uprawnienia \"Urządzenia w pobliżu\"</string>
     <string name="sources_signing_key_changed_named">Nie zaktualizowano źródła \"%s\", ponieważ jego najnowsze wydanie nie zostało podpisane używanym wcześniej kluczem</string>
     <string name="sources_signing_key_changed_local">Plik nie jest podpisany kluczem używanym wcześniej przez to źródło. Aby mu zaufać, usuń to źródło i dodaj plik ponownie</string>
+    <string name="sources_release_incomplete_named">Nie zaktualizowano \"%s\", ponieważ jego najnowsze wydanie nie zawiera modyfikacji, które Morphe może wczytać</string>
+    <string name="sources_release_incomplete_local">Plik nie zawiera modyfikacji, które Morphe może wczytać. Prawdopodobnie został skompilowany bez obsługi systemu Android</string>
     <string name="sources_signing_key_trust_title">Zaufać nowemu kluczowi?</string>
     <string name="sources_signing_key_trust_message">Najnowsze wydanie jest podpisane innym kluczem. Programista zmienił swój klucz lub wydanie opublikował ktoś inny. Zaufaj mu tylko wtedy, gdy programista poinformował o nowym kluczu</string>
     <string name="sources_signing_key_trust_message_unsigned">Najnowsze wydanie nie jest podpisane. Programista przestał podpisywać wydania lub opublikował je ktoś inny. Zaufaj mu tylko wtedy, gdy programista o tym poinformował</string>
@@ -381,10 +388,13 @@
     <string name="expert_mode_selected_only_on">Wyświetlanie tylko wybranych modyfikacji</string>
     <string name="expert_mode_selected_only_off">Wyświetlanie wszystkich modyfikacji</string>
     <string name="expert_mode_universal_patches">Uniwersalne modyfikacje</string>
+    <!-- Heads the app versions that the patches listed under it are made for -->
+    <string name="app_patches_compatible_versions">Obsługiwane wersje</string>
     <string name="expert_mode_new_patches">Nowe</string>
     <string name="expert_mode_options_customized">Dostosowane</string>
     <string name="expert_mode_patch_required_by_installer">Wymagane dla wybranego celu instalacji</string>
     <string name="expert_mode_patch_unavailable_for_installer">Niedostępne dla wybranego celu instalacji</string>
+    <string name="expert_mode_patch_unavailable_for_architecture">Wymaga pliku APK zbudowanego dla architektury %s</string>
     <string name="expert_mode_multiple_sources_warning_title">Wybrano wiele źródeł modyfikacji</string>
     <string name="expert_mode_multiple_sources_warning_conflict">Modyfikacje z różnych źródeł nie są przystosowane do wspólnego działania i mogą powodować konflikty lub zepsuć aplikację</string>
     <!-- Home Screen - Home Sub-Dialogs -->
@@ -402,6 +412,10 @@
 
 Aby uzyskać najlepszy efekt, zalecamy zmodyfikowanie &lt;b&gt;pełnego pliku APK&lt;/b&gt;"</string>
     <string name="home_split_apk_warning_pick_another">Wybierz inny plik APK</string>
+    <string name="home_foreign_abi_warning_title">Plik APK dla innego urządzenia</string>
+    <string name="home_foreign_abi_warning_message">"Ten plik APK zawiera kod natywny tylko dla &lt;b&gt;%1$s&lt;/b&gt;, którego to urządzenie (&lt;b&gt;%2$s&lt;/b&gt;) nie może uruchomić.
+
+Zmodyfikowana aplikacja nie zainstaluje się tutaj. Wybierz zamiast tego plik APK zbudowany dla tego urządzenia"</string>
     <string name="home_dialog_unsupported_version_experimental_label">Eksperymentalna</string>
     <string name="home_dialog_unsupported_version_experimental_description">Ta wersja ma wsparcie eksperymentalne i może działać niestabilnie lub być niekompletna</string>
     <string name="morphe_experimental_app_version_dialog_title">Chcesz poeksperymentować? 🧪</string>
@@ -842,6 +856,7 @@ Odinstalowanie bezpowrotnie usunie wszystkie dane aplikacji"</string>
     <!-- Settings -->
     <string name="appearance">Wygląd</string>
     <string name="system">System</string>
+    <string name="automatic">Automatycznie</string>
     <!-- Settings - Appearance Tab - Background animation -->
     <string name="settings_appearance_background">Animacja tła</string>
     <string name="settings_appearance_background_description">Animacja odtwarzana w tle ekranów aplikacji</string>
@@ -890,6 +905,9 @@ Odinstalowanie bezpowrotnie usunie wszystkie dane aplikacji"</string>
     <!-- Settings - Appearance Tab - Language Selector -->
     <string name="settings_appearance_app_language">Język aplikacji</string>
     <string name="settings_appearance_app_language_current">Bieżący język</string>
+    <!-- The language that changelogs and patch descriptions, written in English, are translated into -->
+    <string name="settings_appearance_translation_language">Tłumacz treści na</string>
+    <string name="settings_appearance_translation_language_automatic_description">Język aplikacji lub język urządzenia, gdy aplikacja jest w języku angielskim</string>
     <string name="settings_appearance_translate">Pomóż przetłumaczyć Morphe</string>
     <string name="settings_appearance_translations_info_title">Tłumaczenia dla niektórych języków mogą być niekompletne lub może ich brakować</string>
     <!-- Settings - Appearance Tab - Interface Scale -->
@@ -1101,7 +1119,7 @@ Wymagane są następujące wymiary obrazów:
 - drawable-hdpi: 194x72 px
 - drawable-xhdpi: 258x96 px
 - drawable-xxhdpi: 387x144 px
-- drawable-xxxhdpi: 512x192 px"</string>
+- drawable-xxxhdpi: 516x192 px"</string>
     <!-- Settings - Advanced Tab - Patch Options Section: Hide Shorts -->
     <string name="settings_advanced_patch_options_hide_shorts_app_shortcut">Ukryj skrót Shorts</string>
     <string name="settings_advanced_patch_options_hide_shorts_app_shortcut_description">Usuwa Shorts z menu przytrzymania w launcherze</string>
@@ -1129,6 +1147,9 @@ Wymagane są następujące wymiary obrazów:
     <string name="mount_version_mismatch_message">Wersja oryginalnej aplikacji (%2$s) nie jest zgodna z wersją zmodyfikowanej aplikacji (%1$s). Zamontuj zgodną wersję oryginalną, a następnie spróbuj ponownie</string>
     <string name="mount_stock_restore_failed_message">Android odrzucił zapisany, oryginalny plik APK. Zainstaluj odpowiednią, oryginalną wersję, a następnie spróbuj zamontować ponownie</string>
     <string name="mount_stock_mismatch_message">Zainstalowana aplikacja nie jest oryginalna. Wybierz oryginalny plik APK lub zainstaluj ponownie wersję fabryczną, a następnie spróbuj ponownie użyć opcji \"Zamontuj\"</string>
+    <string name="mount_downgrade_title">Zainstalować starszą wersję?</string>
+    <string name="mount_downgrade_message">Zainstalowano %1$s %2$s. Zamontowanie tej modyfikacji nadpisze ją starszą wersją %3$s z zachowaniem danych aplikacji</string>
+    <string name="mount_downgrade_notice">Dane zapisane przez nowszą wersję mogą nie otwierać się w starszej, przez co aplikacja może ulegać awarii przy uruchomieniu do czasu wyczyszczenia jej danych</string>
     <string name="installer_status_shizuku_unsupported">Zainstalowana wersja Shizuku nie jest obsługiwana</string>
     <string name="installer_action_open_shizuku">Otwórz Shizuku</string>
     <string name="installer_hint_generic">Instalacja nie powiodła się. Spróbuj ponownie lub wybierz inny instalator</string>
@@ -1172,7 +1193,7 @@ Wymagane są następujące wymiary obrazów:
     <string name="settings_auto_uninstall_warning_title">Włączyć automatyczne usuwanie?</string>
     <string name="settings_auto_uninstall_warning_message">Jeśli Android zgłosi konflikt podpisów podczas automatycznej instalacji przez Shizuku, Morphe usunie istniejącą aplikację przed instalacją zmodyfikowanego pliku APK</string>
     <string name="settings_auto_uninstall_warning_risk">Może to usunąć dane aplikacji. Jeśli instalacja zmodyfikowanego pliku APK się nie powiedzie po odinstalowaniu starej wersji, poprzednia aplikacja bezpowrotnie przepadnie</string>
-    <string name="installer_shizuku_status_action">Sprawdź status Shizuku</string>
+    <string name="installer_shizuku_status_action">Stan</string>
     <string name="installer_shizuku_status_title">Status Shizuku</string>
     <string name="installer_shizuku_status_ready">Gotowe</string>
     <string name="installer_shizuku_status_issue">Wymaga uwagi</string>
@@ -1381,6 +1402,8 @@ Wymagane są następujące wymiary obrazów:
     <string name="settings_system_apk_download_helper_open_directly_description">Pomija instrukcje pobierania i otwiera zaufanego asystenta</string>
     <string name="settings_system_apk_download_helper_auto_batch">Pobieraj pliki APK automatycznie w trybie grupowym</string>
     <string name="settings_system_apk_download_helper_auto_batch_description">Sprawdza dla każdej aplikacji w kolejce najnowszą wersję obsługiwaną przez jej modyfikacje i pobiera ją za pomocą pierwszego zaufanego asystenta, jeśli pliku brakuje lub jest nieaktualny</string>
+    <string name="settings_system_apk_download_helper_auto_unverifiable">Automatycznie pobieraj niezweryfikowane pliki APK</string>
+    <string name="settings_system_apk_download_helper_auto_unverifiable_description">Pobiera również pliki APK, których podpisu Morphe nie może sprawdzić, przez co zmodyfikowany plik nie zostałby wykryty</string>
     <!-- File Picker -->
     <string name="file_picker_no_files">Brak plików</string>
     <string name="file_picker_read_error">Nie można odczytać tego folderu</string>

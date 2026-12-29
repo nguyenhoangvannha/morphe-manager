@@ -68,6 +68,7 @@
     <string name="home_update_success">Actualizarea surselor finalizată</string>
     <string name="home_update_success_subtitle">Sursele tale sunt la zi</string>
     <string name="home_sources_are_loading">Sursele se încarcă, te rugăm să aștepți…</string>
+    <string name="home_sources_no_patches">Niciuna dintre sursele activate nu are patch-uri</string>
     <string name="home_search_apps">Caută aplicații</string>
     <string name="list_options_title">Sortează și filtrează</string>
     <string name="list_options_state_description">Sortate după %1$s, filtrate după %2$s</string>
@@ -102,7 +103,6 @@
     <string name="home_category_name">Nume categorie</string>
     <string name="home_category_name_description">Ecranul principal își grupează aplicațiile sub acest nume</string>
     <string name="home_category_move_to">Mută în categorie</string>
-    <string name="home_category_move_selected_title">Mută aplicațiile selectate</string>
     <!-- %s is the name of the category -->
     <string name="home_category_delete_title">Șterge %s?</string>
     <!-- %s is the name of the category the apps fall back to -->
@@ -177,6 +177,10 @@
     <string name="sources_sort_manual_hint">Țineți apăsat pe o sursă pentru a reordona</string>
     <string name="sources_sort_last_updated">Ultima actualizare</string>
     <string name="sources_sort_enabled_first">Activat mai întâi</string>
+    <string name="sources_group_categories_hint">Apasă lung pe o sursă pentru a o muta într-o categorie</string>
+    <string name="sources_category_name_description">Pagina surselor grupează sursele sub acest nume</string>
+    <!-- %s is the name of the category the sources fall back to -->
+    <string name="sources_category_delete_moves_sources">Sursele sale revin la &lt;b&gt;%s&lt;/b&gt;</string>
     <string name="sources_patches_source_disabled_hint">Această sursă este dezactivată. Patch-urile sale sunt listate pentru referință și nu sunt aplicate</string>
     <string name="sources_management_open_in_browser">Deschide în browser</string>
     <string name="sources_management_report_issue">Raportează o problemă</string>
@@ -213,7 +217,7 @@
     <string name="sources_management_source_blocked_badge">Blocată</string>
     <string name="sources_management_metadata_unavailable">Metadate indisponibile</string>
     <string name="sources_management_bundle_missing_badge">Nedescărcat</string>
-    <string name="sources_management_metadata_unavailable_hint">Fișierul de metadate de la distanță nu este disponibil. Aplicarea pachetului instalat funcționează în continuare, dar actualizarea automată este dezactivată pentru această sursă</string>
+    <string name="sources_management_metadata_unavailable_hint">Nu a putut fi verificată cea mai recentă versiune. Aplicarea patch-urilor cu pachetul instalat încă funcționează, iar următoarea verificare de actualizare va încerca din nou</string>
     <string name="sources_management_metadata_unavailable_hint_missing">Pachetul de patch-uri nu a putut fi descărcat. URL-ul sursei poate fi incorect sau fișierul nu există</string>
     <string name="sources_management_metadata_unavailable_hint_missing_editable">Pachetul de patch-uri nu a putut fi descărcat. URL-ul sursei ar putea fi incorect sau fișierul nu există. Apasă pentru a-l schimba</string>
     <string name="sources_management_outdated_manager_badge">Actualizează Morphe</string>
@@ -223,6 +227,8 @@
     <string name="sources_management_signed_by">Semnat de</string>
     <string name="sources_management_signing_key_changed_badge">Cheia a fost schimbată</string>
     <string name="sources_management_signing_key_changed_hint">Cea mai recentă versiune nu este semnată cu cheia pe care această sursă a folosit-o anterior, deci nu a fost instalată. Apasă pentru a o revizui</string>
+    <string name="sources_management_release_incomplete_badge">Versiune defectă</string>
+    <string name="sources_management_release_incomplete_hint">Cea mai recentă versiune nu are patch-uri pe care Morphe să le poată încărca, deci nu a fost instalată. Autorul acesteia trebuie să publice una corectată</string>
     <string name="sources_management_source_enabled">Sursă activată</string>
     <string name="sources_management_source_disabled">Sursă dezactivată</string>
     <string name="sources_management_source_updating">Se actualizează sursa</string>
@@ -262,6 +268,8 @@
     <string name="sources_local_network_denied">Sursele din rețeaua locală nu pot fi actualizate fără permisiunea pentru Dispozitive din apropiere</string>
     <string name="sources_signing_key_changed_named">\"%s\" nu a fost actualizat deoarece cea mai recentă versiune nu este semnată cu cheia folosită anterior</string>
     <string name="sources_signing_key_changed_local">Fișierul nu este semnat cu cheia pe care această sursă a folosit-o anterior. Pentru a avea încredere în el, ștergeți sursa și adăugați fișierul din nou</string>
+    <string name="sources_release_incomplete_named">\"%s\" nu a fost actualizat deoarece cea mai recentă versiune a sa nu are patch-uri pe care Morphe să le poată încărca</string>
+    <string name="sources_release_incomplete_local">Fișierul nu are patch-uri pe care Morphe să le poată încărca. Cel mai probabil a fost creat fără suport pentru Android</string>
     <string name="sources_signing_key_trust_title">Aveți încredere în noua cheie?</string>
     <string name="sources_signing_key_trust_message">Ultima versiune este semnată cu o cheie diferită. Fie dezvoltatorul și-a înlocuit cheia, fie altcineva a publicat această versiune. Aveți încredere în ea doar dacă dezvoltatorul a anunțat o cheie nouă</string>
     <string name="sources_signing_key_trust_message_unsigned">Ultima versiune nu este semnată. Fie dezvoltatorul a încetat să semneze versiunile, fie altcineva a publicat această versiune. Aveți încredere în ea doar dacă dezvoltatorul a anunțat acest lucru</string>
@@ -379,10 +387,13 @@ Selectați locul de unde să fie preluat fișierul APK"</string>
     <string name="expert_mode_selected_only_on">Se afișează doar patch-urile selectate</string>
     <string name="expert_mode_selected_only_off">Se afișează toate patch-urile</string>
     <string name="expert_mode_universal_patches">Patch-uri universale</string>
+    <!-- Heads the app versions that the patches listed under it are made for -->
+    <string name="app_patches_compatible_versions">Versiuni compatibile</string>
     <string name="expert_mode_new_patches">Nou</string>
     <string name="expert_mode_options_customized">Personalizat</string>
     <string name="expert_mode_patch_required_by_installer">Necesar pentru ținta de instalare selectată</string>
     <string name="expert_mode_patch_unavailable_for_installer">Nu este disponibil pentru ținta de instalare selectată</string>
+    <string name="expert_mode_patch_unavailable_for_architecture">Necesită un APK creat pentru %s</string>
     <string name="expert_mode_multiple_sources_warning_title">Mai multe surse de patch-uri selectate</string>
     <string name="expert_mode_multiple_sources_warning_conflict">Patch-urile din surse diferite nu sunt concepute să funcționeze împreună și pot intra în conflict sau pot bloca aplicația</string>
     <!-- Home Screen - Home Sub-Dialogs -->
@@ -400,6 +411,10 @@ Selectați locul de unde să fie preluat fișierul APK"</string>
 
 Pentru cele mai bune rezultate, această aplicație recomandă patch-uirea unui &lt;b&gt;APK complet&lt;/b&gt;"</string>
     <string name="home_split_apk_warning_pick_another">Alege un alt APK</string>
+    <string name="home_foreign_abi_warning_title">APK pentru un alt dispozitiv</string>
+    <string name="home_foreign_abi_warning_message">"Acest APK are cod nativ doar pentru &lt;b&gt;%1$s&lt;/b&gt;, pe care acest dispozitiv (&lt;b&gt;%2$s&lt;/b&gt;) nu îl poate rula.
+
+Aplicația patch-uită nu se va instala aici. Alege în schimb un APK creat pentru acest dispozitiv"</string>
     <string name="home_dialog_unsupported_version_experimental_label">Experimental</string>
     <string name="home_dialog_unsupported_version_experimental_description">Această versiune are suport experimental și poate fi instabilă sau incompletă</string>
     <string name="morphe_experimental_app_version_dialog_title">Vrei să experimentezi? 🧪</string>
@@ -840,6 +855,7 @@ Dezinstalarea va șterge definitiv toate datele aplicației."</string>
     <!-- Settings -->
     <string name="appearance">Aspect</string>
     <string name="system">Sistem</string>
+    <string name="automatic">Automat</string>
     <!-- Settings - Appearance Tab - Background animation -->
     <string name="settings_appearance_background">Animație de fond</string>
     <string name="settings_appearance_background_description">Animația care se redă în spatele ecranelor aplicației</string>
@@ -888,6 +904,9 @@ Dezinstalarea va șterge definitiv toate datele aplicației."</string>
     <!-- Settings - Appearance Tab - Language Selector -->
     <string name="settings_appearance_app_language">Limbă aplicație</string>
     <string name="settings_appearance_app_language_current">Limba curentă</string>
+    <!-- The language that changelogs and patch descriptions, written in English, are translated into -->
+    <string name="settings_appearance_translation_language">Traduce conținutul în</string>
+    <string name="settings_appearance_translation_language_automatic_description">Limba aplicației sau limba dispozitivului în timp ce aplicația este în limba engleză</string>
     <string name="settings_appearance_translate">Ajută la traducerea lui Morphe</string>
     <string name="settings_appearance_translations_info_title">Traducerile pentru unele limbi pot lipsi sau pot fi incomplete</string>
     <!-- Settings - Appearance Tab - Interface Scale -->
@@ -1083,15 +1102,15 @@ Opțional, calea conține o pictogramă de notificare în unul dintre următoare
     <!-- Settings - Advanced Tab - Patch Options Section: Custom Header -->
     <string name="settings_advanced_patch_options_custom_header">Logo antet personalizat</string>
     <string name="settings_advanced_patch_options_custom_header_description">Schimbă logo-ul antetului</string>
-    <string name="settings_advanced_patch_options_custom_header_instruction">"Folder cu imagini pentru a fi utilizate ca un logo personalizat.
+    <string name="settings_advanced_patch_options_custom_header_instruction">"Dosarul cu imagini care vor fi utilizate ca logo personalizat pentru antet.
 
-Folderul trebuie să conțină unul sau mai multe dintre următoarele folderuri, în funcție de DPI-ul dispozitivului:
+Dosarul trebuie să conțină unul sau mai multe dintre următoarele foldere, în funcție de DPI-ul dispozitivului:
 - drawable-hdpi
 - drawable-xhdpi
 - drawable-xxhdpi
 - drawable-xxxhdpi
 
-Fiecare dintre folderurile trebuie să conțină toate următoarele fișiere:
+Fiecare dintre foldere trebuie să conțină toate următoarele fișiere:
 morphe_header_custom_light.png
 morphe_header_custom_dark.png
 
@@ -1099,7 +1118,7 @@ Dimensiunile imaginilor trebuie să fie următoarele:
 - drawable-hdpi: 194x72 px
 - drawable-xhdpi: 258x96 px
 - drawable-xxhdpi: 387x144 px
-- drawable-xxxhdpi: 512x192 px"</string>
+- drawable-xxxhdpi: 516x192 px"</string>
     <!-- Settings - Advanced Tab - Patch Options Section: Hide Shorts -->
     <string name="settings_advanced_patch_options_hide_shorts_app_shortcut">Ascunde butonul Shorts din meniul de lansare</string>
     <string name="settings_advanced_patch_options_hide_shorts_app_shortcut_description">Elimină Shorts din meniul lung de apăsare al lansatorului</string>
@@ -1127,6 +1146,9 @@ Dimensiunile imaginilor trebuie să fie următoarele:
     <string name="mount_version_mismatch_message">Versiunea aplicației de bază (%2$s) nu se potrivește cu versiunea aplicației patch-uite (%1$s). Montați versiunea de bază potrivită, apoi reîncercați</string>
     <string name="mount_stock_restore_failed_message">Android a respins APK-ul original salvat. Instalați versiunea originală corespunzătoare, apoi încercați din nou Montarea</string>
     <string name="mount_stock_mismatch_message">Aplicația instalată nu este cea originală. Alegeți APK-ul original sau reinstalați versiunea stock, apoi încercați din nou Mount</string>
+    <string name="mount_downgrade_title">Să instalezi o versiune mai veche?</string>
+    <string name="mount_downgrade_message">%1$s %2$s este instalat. Montarea acestui patch instalează versiunea mai veche %3$s peste acesta și păstrează datele aplicației</string>
+    <string name="mount_downgrade_notice">Datele salvate de versiunea mai nouă s-ar putea să nu se deschidă în cea mai veche, iar aplicația poate crash-ui la pornire până când datele sale sunt șterse</string>
     <string name="installer_status_shizuku_unsupported">Versiunea Shizuku instalată nu este suportată</string>
     <string name="installer_action_open_shizuku">Deschide Shizuku</string>
     <string name="installer_hint_generic">Instalarea a eșuat. Reîncercați sau schimbați la un instalator diferit</string>
@@ -1170,7 +1192,7 @@ Dimensiunile imaginilor trebuie să fie următoarele:
     <string name="settings_auto_uninstall_warning_title">Activează dezinstalarea automată?</string>
     <string name="settings_auto_uninstall_warning_message">Dacă Android raportează un conflict de semnătură în timpul instalării automate Shizuku, Morphe va dezinstala aplicația existentă înainte de a instala fișierul APK modificat.</string>
     <string name="settings_auto_uninstall_warning_risk">Acest lucru poate elimina datele aplicației. Dacă fișierul APK modificat nu se instalează după dezinstalare, este posibil ca aplicația anterioară să nu mai existe.</string>
-    <string name="installer_shizuku_status_action">Verifică starea Shizuku</string>
+    <string name="installer_shizuku_status_action">Stare</string>
     <string name="installer_shizuku_status_title">Starea Shizuku</string>
     <string name="installer_shizuku_status_ready">Pregătit</string>
     <string name="installer_shizuku_status_issue">Necesită atenție</string>
@@ -1379,6 +1401,8 @@ Detalii: %2$s"</string>
     <string name="settings_system_apk_download_helper_open_directly_description">Omite instrucțiunile de descărcare și deschide helperul de încredere</string>
     <string name="settings_system_apk_download_helper_auto_batch">Descărcați APK-urile automat în lot</string>
     <string name="settings_system_apk_download_helper_auto_batch_description">Verifică fiecare aplicație din coadă pentru cea mai nouă versiune suportată de patch-urile sale și o descarcă cu primul helper de încredere atunci când aceasta lipsește sau este învechită</string>
+    <string name="settings_system_apk_download_helper_auto_unverifiable">Descărcați automat APK-urile neverificate</string>
+    <string name="settings_system_apk_download_helper_auto_unverifiable_description">De asemenea, descarcă APK-urile a căror semnătură Morphe nu poate verifica, deci un fișier modificat nu ar fi detectat</string>
     <!-- File Picker -->
     <string name="file_picker_no_files">Nu există fișiere aici</string>
     <string name="file_picker_read_error">Nu se poate citi acest director</string>

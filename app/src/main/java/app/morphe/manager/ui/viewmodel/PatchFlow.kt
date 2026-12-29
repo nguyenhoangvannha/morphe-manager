@@ -26,22 +26,26 @@ import app.morphe.manager.domain.bundles.*
 import app.morphe.manager.domain.installer.InstallerManager
 import app.morphe.manager.domain.manager.*
 import app.morphe.manager.domain.repository.*
+import app.morphe.manager.domain.selection.PatchSelectionUtils.restrictTo
+import app.morphe.manager.domain.selection.PatchSelectionUtils.sanitizeForPatcher
 import app.morphe.manager.domain.selection.PickedConfiguration
 import app.morphe.manager.domain.selection.RunPlan
 import app.morphe.manager.domain.selection.RunPlanner
 import app.morphe.manager.domain.selection.RunRequest
 import app.morphe.manager.domain.selection.SavedPatchConfiguration
+import app.morphe.manager.domain.selection.appliedPatches
+import app.morphe.manager.domain.selection.configurationKey
+import app.morphe.manager.domain.selection.patchDeclaresPackageName
+import app.morphe.manager.domain.selection.pendingConfigurationKey
+import app.morphe.manager.domain.selection.selectsRename
+import app.morphe.manager.notification.UserMessages
 import app.morphe.manager.patcher.patch.*
 import app.morphe.manager.patcher.patch.PatchBundleInfo.Extensions.otherBuildPatchesByUid
 import app.morphe.manager.patcher.patch.PatchBundleInfo.Extensions.patchNamesByUid
 import app.morphe.manager.patcher.runtime.PatcherProcesses
 import app.morphe.manager.ui.model.*
 import app.morphe.manager.ui.model.navigation.Patcher
-import app.morphe.manager.ui.screen.home.buildText
-import app.morphe.manager.ui.screen.shared.UserMessages
 import app.morphe.manager.util.*
-import app.morphe.manager.util.PatchSelectionUtils.restrictTo
-import app.morphe.manager.util.PatchSelectionUtils.sanitizeForPatcher
 import app.morphe.patcher.apk.SplitArchive
 import app.morphe.patcher.patch.AppTarget
 import kotlinx.coroutines.*
@@ -248,6 +252,8 @@ class PatchFlow(
         repatchedPackageName: String? = null,
         patchedFrom: Set<Int> = emptySet()
     ) {
+        // A run still on its way to a dialog gives way, or it would go on in the session of this one
+        stepJob?.cancel()
         session = sessionFor(packageName, repatchedPackageName, patchedFrom)
         // Started while the user picks the APK and patches, so patching does not wait for it
         patcherProcesses.startAhead()
@@ -352,7 +358,7 @@ class PatchFlow(
         // stop being offered for this app, so the dialog has nothing left to ask next time.
         // Written before moving on, so the APK dialog already counts them as hidden
         if (rememberChoice) {
-            val offeredUids = dialog.candidates.mapTo(mutableSetOf()) { (bundle, _) -> bundle.uid }
+            val offeredUids = dialog.candidates.mapTo(mutableSetOf()) { [bundle, _] -> bundle.uid }
             withContext(Dispatchers.IO) {
                 sourceMuteRepository.keepOnly(packageName, bundleUid, offeredUids)
             }
@@ -404,9 +410,7 @@ class PatchFlow(
 
         val current = session ?: return
         val shouldAutoUseSaved = !expertMode &&
-                current.savedApk != null &&
-                current.recommendedVersion != null &&
-                current.savedApk.version == current.recommendedVersion.version
+                current.savedApk?.isCopyOf(current.selectedVersion) == true
 
         if (shouldAutoUseSaved) {
             // Skip dialog and use saved APK directly
@@ -605,9 +609,9 @@ class PatchFlow(
             logMessage = "Failed to prepare APK from picker",
             failureMessage = R.string.home_invalid_apk_io_error,
             prepare = { apks.copyInstalled(item.packageName, item.info) },
-            // The picker only offers unpatched installs - skip split and signature checks.
+            // The picker only offers unpatched installs - skip the file checks.
             // Version/versionCode check still runs via processSelectedApp.
-            proceed = { processSelectedApp(it, skipSplitCheck = true) }
+            proceed = { processSelectedApp(it, skipFileChecks = true) }
         )
     }
 
@@ -672,7 +676,7 @@ class PatchFlow(
             },
             // Saved file may be signed with our keystore - skip signature check.
             // Version/versionCode check still runs via processSelectedApp.
-            proceed = { processSelectedApp(it, skipSplitCheck = true) }
+            proceed = { processSelectedApp(it, skipFileChecks = true) }
         )
     }
 
@@ -682,12 +686,16 @@ class PatchFlow(
      * This function only answers: "do any patches EXIST for this APK?"
      * The include/selection logic is handled in [startPatchingWithApp].
      *
+     * @param skipFileChecks Skips the checks of the picked file itself: its ABIs, split format and
+     *   signature.
+     * @param abiAccepted The user chose to patch the file although the device runs none of its ABIs.
      * @param apkCertificates Certificate fingerprints of the file, when the pass that loaded it
      *   already read them, see [ApkLoadResult.Success.certificates].
      */
     private suspend fun processSelectedApp(
         selectedApp: SelectedApp,
-        skipSplitCheck: Boolean = false,
+        skipFileChecks: Boolean = false,
+        abiAccepted: Boolean = false,
         apkCertificates: Set<String>? = null
     ) {
         // Validate package name if expected (known-app flow sets the session's package)
@@ -706,11 +714,29 @@ class PatchFlow(
             return
         }
 
+        // Native code the device cannot run fails the install only after the whole run, so it is
+        // asked about before anything else of the file. Still allowed, as the app may be meant
+        // for another device
+        if (selectedApp is SelectedApp.Local && !skipFileChecks && !abiAccepted) {
+            val foreignAbis = ApkArchitectureResolver.abisForeignToDevice(selectedApp.file)
+            if (foreignAbis.isNotEmpty()) {
+                holdFor(
+                    HomeDialog.ForeignAbiWarning(
+                        packageName = selectedApp.packageName,
+                        apkAbis = foreignAbis,
+                        deviceAbis = Build.SUPPORTED_ABIS.toList()
+                    ),
+                    selectedApp
+                )
+                return
+            }
+        }
+
         // Warn when the selected file is a split APK while the bundle requires a full APK.
         // This must happen BEFORE signature verification - split archives (.apkm/.apks/.xapk)
         // are not valid APKs so PackageManager cannot read their signature, which would cause
         // a false "invalid signature" dialog instead of the correct "split APK" warning.
-        if (selectedApp is SelectedApp.Local && !skipSplitCheck) {
+        if (selectedApp is SelectedApp.Local && !skipFileChecks) {
             val requiredApkFileType = appMetadata[selectedApp.packageName]?.apkFileType
 
             val isSplitFile = SplitArchive.isSplitArchive(selectedApp.file)
@@ -872,7 +898,12 @@ class PatchFlow(
 
     /** User chose to proceed with patching despite the split APK warning. */
     fun proceedWithSplitApk() = resumeHeld { app, _ ->
-        processSelectedApp(app, skipSplitCheck = true)
+        processSelectedApp(app, skipFileChecks = true)
+    }
+
+    /** User chose to patch an APK whose native code the device cannot run. */
+    fun proceedWithForeignAbi() = resumeHeld { app, _ ->
+        processSelectedApp(app, abiAccepted = true)
     }
 
     /**
@@ -906,6 +937,9 @@ class PatchFlow(
      * dialog of the flow that is turned down ends the run this way.
      */
     fun dismiss() {
+        // The step that answers this dialog may still be suspended (planning, checking for bundle
+        // updates); turning the dialog down must stop it from handing the run to the patcher
+        stepJob?.cancel()
         pendingPatchAction = null
         endRun()
     }
@@ -1081,8 +1115,9 @@ class PatchFlow(
         // the run will save it to anyway. A copy yet to be built has none, and writing it to the
         // app instead would hand the app the copy's patches. Only the bundles offered by the
         // dialog are covered by this selection, so bundles that were disabled or held back at
-        // patch time keep whatever the user saved for them earlier
-        pendingConfigurationKey(
+        // patch time keep whatever the user saved for them earlier. Simple mode opens the dialog
+        // without what is saved, and would replace it with the few patches picked there
+        if (isExpertMode()) pendingConfigurationKey(
             originalPackageName = selectedApp.packageName,
             repatchedPackageName = session?.repatchPackageName,
             selectsRename = finalPatches.selectsRename(bundles::patchDeclaresPackageName)
@@ -1293,7 +1328,7 @@ class PatchFlow(
 
     /** Starts the flow for [appName], an app no source names, at picking its APK. */
     fun startOtherAppsFlow(appName: String) {
-        endRun()
+        dismiss()
         session = PatchFlowSession(packageName = null, appName = appName)
         patcherProcesses.startAhead()
         dialogs.open(HomeDialog.FilePickerPrompt)

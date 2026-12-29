@@ -10,12 +10,13 @@ import android.content.pm.PackageInfo
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
+import app.morphe.manager.domain.apk.PM
 import app.morphe.manager.domain.manager.PreferencesManager
 import app.morphe.manager.patcher.split.SplitApkInspector
 import app.morphe.manager.util.PLAY_STORE_INSTALLER_PACKAGE
-import app.morphe.manager.util.PM
 import app.morphe.patcher.apk.SplitArchive
 import com.topjohnwu.superuser.Shell
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -365,19 +366,49 @@ class RootInstaller(
      */
     private suspend fun snapshotInstalledStock(packageName: String, path: String): File? = withContext(Dispatchers.IO) {
         val expected = pm.getSignature(packageName) ?: return@withContext null
-        // Created by the app and only filled by root, so the app can still read it
-        val copy = File.createTempFile("stock-", ".apk", app.cacheDir)
+        // A copy cut short, by a full disk say, says nothing about the APK, so it fails the
+        // install rather than reinstalling the stock app
+        val copy = copyStockForApp(path)
         var genuine = false
         try {
-            // A copy cut short, by a full disk say, says nothing about the APK, so it fails the
-            // install rather than reinstalling the stock app
-            execute("cat ${path.shellQuote()} > ${copy.absolutePath.shellQuote()}")
-                .assertSuccess("Failed to copy the stock APK")
             genuine = pm.getArchiveSignature(copy) == expected
         } finally {
             if (!genuine) copy.delete()
         }
         copy.takeIf { genuine }
+    }
+
+    /** Copies the stock APK at [path], readable only by root, into the cache. */
+    private suspend fun copyStockForApp(path: String): File = withContext(Dispatchers.IO) {
+        // Created by the app and only filled by root, so the app can still read it
+        val copy = File.createTempFile("stock-", ".apk", app.cacheDir)
+        try {
+            execute("cat ${path.shellQuote()} > ${copy.absolutePath.shellQuote()}")
+                .assertSuccess("Failed to copy the stock APK")
+        } catch (e: Exception) {
+            copy.delete()
+            throw e
+        }
+        copy
+    }
+
+    /**
+     * The package info of the base stock APK the module of [packageName] keeps, which
+     * [restoreFromModule] installs again, or null when it cannot be read.
+     */
+    suspend fun moduleStockInfo(packageName: String): PackageInfo? = withContext(Dispatchers.IO) {
+        val path = "$MODULES_PATH/${moduleId(packageName)}/$packageName-stock.apk"
+        val copy = try {
+            copyStockForApp(path)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            return@withContext null
+        }
+        try {
+            pm.getPackageInfo(copy)
+        } finally {
+            copy.delete()
+        }
     }
 
     /** Stages and switches in the module of [install], keeping [stockSnapshot] as its stock APK. */
@@ -420,7 +451,7 @@ class RootInstaller(
             app.assets.open("root/$file").use { String(it.readBytes()) }
                 .replace("\r\n", "\n")
                 .replace("\r", "\n")
-                .let { text -> placeholders.entries.fold(text) { acc, (key, value) -> acc.replace(key, escape(value)) } }
+                .let { text -> placeholders.entries.fold(text) { acc, [key, value] -> acc.replace(key, escape(value)) } }
         }
         val stockPathsFile = if (stockModuleApkWritten) {
             mapOf(STOCK_PATHS_FILE to stockMountPaths.joinToString("\n", postfix = "\n"))
@@ -428,7 +459,7 @@ class RootInstaller(
             emptyMap()
         }
         val noMountFile = NO_MOUNT_MARKER to noMountMarker(prefs.noMountOnly.get())
-        val textFiles = (moduleFiles + stockPathsFile + noMountFile).mapKeys { (name, _) -> "$modulePath/$name" }
+        val textFiles = (moduleFiles + stockPathsFile + noMountFile).mapKeys { [name, _] -> "$modulePath/$name" }
         val patchedModuleApk = "$modulePath/$packageName.apk"
         val apkPaths = listOfNotNull(patchedModuleApk, stockModuleApk.takeIf { stockModuleApkWritten }) +
                 stockSplitApks.values
@@ -436,7 +467,7 @@ class RootInstaller(
         try {
             stageModuleFiles(modulePath, textFiles)
             stockCopy?.let { stageCopy(it.absolutePath, stockModuleApk, "Stock APK doesn't exist") }
-            stockSplitApks.forEach { (source, target) -> stageCopy(source, target, "Stock split APK doesn't exist") }
+            stockSplitApks.forEach { [source, target] -> stageCopy(source, target, "Stock split APK doesn't exist") }
             stageCopy(patchedAPK.absolutePath, patchedModuleApk, "File doesn't exist")
             setStagedFilePermissions(
                 apkPaths = apkPaths,
@@ -532,10 +563,17 @@ class RootInstaller(
                 "(nsenter -t 1 -m -- sh $script $action </dev/null >/dev/null 2>&1 &); fi"
     }
 
-    /** Sets the description root managers show for the module, so it does not read as mounted once unmounted. */
+    /**
+     * Sets the description root managers show for the module, so it does not read as mounted once
+     * unmounted. Written the way set_status in service.sh writes it, see there why.
+     */
     private fun moduleStatusCommand(packageName: String, status: String): String {
-        val prop = "$MODULES_PATH/${moduleId(packageName)}/module.prop".shellQuote()
-        return "sed -i ${"s|^description=.*|description=$status|".shellQuote()} $prop 2>/dev/null"
+        val path = "$MODULES_PATH/${moduleId(packageName)}/module.prop"
+        val prop = path.shellQuote()
+        val staging = staged(path).shellQuote()
+        val line = "description=$status"
+        return "{ grep -qxF ${line.shellQuote()} $prop || " +
+                "{ sed ${"s|^description=.*|$line|".shellQuote()} $prop > $staging && sync && mv -f $staging $prop; }; } 2>/dev/null"
     }
 
     /**
@@ -646,7 +684,7 @@ class RootInstaller(
      * @param files The name each file gets in the session, with its quoted path.
      */
     private fun sessionInstallCommand(options: String, files: List<Pair<String, String>>): String {
-        val writes = files.joinToString(" && ") { (name, path) ->
+        val writes = files.joinToString(" && ") { [name, path] ->
             $$"""pm install-write -S "$(stat -c %s $$path)" "$session" $${name.shellQuote()} $$path"""
         }
         return $$"""session="$(pm install-create $$options | sed -n 's/.*\[\([0-9]*\)\].*/\1/p')" && [ -n "$session" ] && { $$writes && pm install-commit "$session" || { pm install-abandon "$session"; false; }; }"""
@@ -737,7 +775,7 @@ class RootInstaller(
 
     /** Stages each of [files], keyed by the path it ends up at, in [modulePath], which is created first. */
     private suspend fun stageModuleFiles(modulePath: String, files: Map<String, String>) {
-        val commands = listOf("mkdir -p ${modulePath.shellQuote()}") + files.map { (path, content) ->
+        val commands = listOf("mkdir -p ${modulePath.shellQuote()}") + files.map { [path, content] ->
             "printf '%s' ${content.shellQuote()} > ${staged(path).shellQuote()}"
         }
         execute(commands.joinToString(" && ")).assertSuccess("Failed to write the module files")
@@ -782,7 +820,9 @@ class RootInstaller(
     // A previous patched APK counts too, it shows up marked deleted once a new one replaced it.
     // Morphe's own namespace is skipped so the APK it reads back for patching stays the stock one.
     // Hundreds of processes share a few namespaces, and forking for each of them takes seconds.
-    // The candidates are found in single passes instead, and one per namespace is entered
+    // The candidates are found in single passes instead, and one per namespace is entered.
+    // In a container with its own /proc, Android tools fail to find themselves there and crash in a
+    // loop, so it is skipped
     private fun replaceOtherMountsCommand(patchedAPK: String, targetPath: String): String {
         val sourcePath = patchedAPK.shellQuote()
         // Mount tables name a source by its path within the data partition
@@ -794,6 +834,7 @@ class RootInstaller(
                 grep -vF " "$${mountSource.shellQuote()}" "$$targetPath" " |
                 sed 's|/mountinfo:.*|/ns/mnt|' | sort -u | xargs stat -Lc '%i %n' 2>/dev/null |
                 grep -v "^$own_ns " | sort -u -k1,1 | cut -d/ -f3); do
+                [ -e "/proc/$pid/root/proc/self/exe" ] || continue;
                 $${liftLayersOfPidCommand(targetPath)};
                 nsenter -t "$pid" -m -- mount -o bind $$sourcePath $$targetPath 2>/dev/null || true;
             done

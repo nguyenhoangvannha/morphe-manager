@@ -16,6 +16,7 @@ import app.morphe.manager.network.dto.ReleaseAsset
 import app.morphe.manager.network.service.AssetDownloader
 import app.morphe.manager.network.service.HttpService
 import app.morphe.manager.network.utils.getOrThrow
+import app.morphe.manager.patcher.patch.PatchBundleIncompleteException
 import app.morphe.manager.util.*
 import app.morphe.patcher.patch.compareVersions
 import io.ktor.client.plugins.HttpTimeoutConfig
@@ -139,8 +140,9 @@ sealed class RemotePatchBundle(
         }
 
     /**
-     * [download], unless an earlier download refused the same release for its signer while the
-     * source trusted the same key as now, which would only download it to refuse it again.
+     * [download], unless an earlier download refused the same release, for its signer or for
+     * being incomplete, while the source trusted the same key as now, which would only download
+     * it to refuse it again.
      */
     private suspend fun downloadUnlessRefused(
         info: ReleaseAsset,
@@ -148,15 +150,29 @@ sealed class RemotePatchBundle(
     ): PatchBundleDownloadResult {
         val release = listOf(info.version, info.createdAt, readSigningKey().orEmpty()).joinToString("|")
         val refused = refusedReleaseFile.takeIf { it.exists() }?.readLines()
-        if (refused?.firstOrNull() == release) {
-            throw PatchBundleSignerChangedException(refused.getOrNull(1)?.takeIf { it.isNotEmpty() })
-        }
+        if (refused?.firstOrNull() == release) refusalOf(refused)?.let { throw it }
 
         return try {
             download(info, onProgress).also { refusedReleaseFile.delete() }
         } catch (e: PatchBundleSignerChangedException) {
-            refusedReleaseFile.writeText(listOf(release, e.signer.orEmpty()).joinToString("\n"))
+            refuse(release, REFUSED_FOR_SIGNER, e.signer.orEmpty())
             throw e
+        } catch (e: PatchBundleIncompleteException) {
+            refuse(release, REFUSED_AS_INCOMPLETE, e.message.orEmpty())
+            throw e
+        }
+    }
+
+    private fun refuse(release: String, reason: String, detail: String) =
+        refusedReleaseFile.writeText(listOf(release, reason, detail).joinToString("\n"))
+
+    /** The error a release was refused with, as [refuse] wrote it, null for a reason not known here. */
+    private fun refusalOf(lines: List<String>): Exception? {
+        val detail = lines.getOrNull(2).orEmpty()
+        return when (lines.getOrNull(1)) {
+            REFUSED_FOR_SIGNER -> PatchBundleSignerChangedException(detail.ifEmpty { null })
+            REFUSED_AS_INCOMPLETE -> PatchBundleIncompleteException(detail)
+            else -> null
         }
     }
 
@@ -197,6 +213,15 @@ sealed class RemotePatchBundle(
         get() = inferIssuesUrlFromEndpoint(endpoint)
             ?: manifestPageUrl?.let(::inferIssuesUrlFromEndpoint)
             ?: browsePageUrl
+
+    /**
+     * The link this source reads as where it is typed: its repository when that expands to the same
+     * bundle, as a link typed in short does, and its endpoint otherwise, such as for another branch.
+     */
+    val typedLink: String
+        get() = inferPageUrlFromEndpoint(endpoint)
+            ?.takeIf { runCatching { SourceUrl.normalizeBundleUrl(it) }.getOrNull() == endpoint }
+            ?: endpoint
 
     /** Add-source link for this source, see [addSourceLinkForEndpoint]. */
     open val addSourceLink: String?
@@ -345,6 +370,9 @@ sealed class RemotePatchBundle(
     }
 
     companion object {
+        private const val REFUSED_FOR_SIGNER = "signer"
+        private const val REFUSED_AS_INCOMPLETE = "incomplete"
+
         internal const val CHANGELOG_CACHE_TTL = 10 * 60 * 1000L
         private val releaseInfoCache = TimedCache<String, ReleaseAsset>(CHANGELOG_CACHE_TTL)
         private val entriesCache = TimedCache<String, List<ChangelogEntry>>(CHANGELOG_CACHE_TTL)
@@ -614,7 +642,7 @@ class GitHubPullRequestBundle(
 ) : RemotePatchBundle(name, uid, displayName, createdAt, updatedAt, installedVersionSignature, error, directory, endpoint, enabled, services) {
 
     override suspend fun getLatestInfo() = withContext(Dispatchers.IO) {
-        val (owner, repo, prNumber) = endpoint.split("/").let { parts ->
+        val [owner, repo, prNumber] = endpoint.split("/").let { parts ->
             Triple(parts[3], parts[4], parts[6])
         }
 

@@ -14,9 +14,14 @@
     <string name="form_factor_mobile">ಫೋನ್</string>
     <string name="form_factor_automotive">ಆಟೋಮೋಟಿವ್</string>
     <string name="home_no_patches_available">ಯಾವುದೇ ಪ್ಯಾಚ್‌ಗಳು ಲಭ್ಯವಿಲ್ಲ</string>
+    <string name="home_no_patches_for_build">ಈ ಅನ್ವಯದ %s ನಿರ್ಮಾಣಕ್ಕೆ ಯಾವುದೇ ತಿದ್ದುಪಡಿಗಳಿಲ್ಲ</string>
+    <string name="home_no_patches_for_phone_build">ಈ ಅನ್ವಯದ ದೂರವಾಣಿ ನಿರ್ಮಾಣಕ್ಕೆ ಯಾವುದೇ ತಿದ್ದುಪಡಿಗಳಿಲ್ಲ</string>
     <string name="home_app_hide_title">ಈ ಅಪ್ಲಿಕೇಶನ್ ಮರೆಮಾಡಬೇಕೇ?</string>
     <string name="home_more_apps_title">ಹೆಚ್ಚಿನ ಅಪ್ಲಿಕೇಶನ್‌ಗಳು</string>
+    <string name="home_more_apps_hide_title">ಈ ಫಲಕವನ್ನು ಮರೆಮಾಡುವುದೇ?</string>
     <!-- "%1$s" is where the setting is, such as "Settings > Appearance > Home screen", built from the names on those screens. -->
+    <string name="home_more_apps_hide_message">ನೀವು ಇದನ್ನು ಯಾವಾಗ ಬೇಕಾದರೂ %1$s ನಲ್ಲಿ ಮರಳಿ ತರಬಹುದು</string>
+    <string name="home_app_hide_message">ಈ ಅನ್ವಯವನ್ನು ಮುಖಪರದೆಯಿಂದ ಮರೆಮಾಡಲಾಗುತ್ತದೆ. ನೀವು ನಂತರ ಪಟ್ಟಿಯ ಕೆಳಭಾಗದಲ್ಲಿರುವ ಗುಂಡಿಯನ್ನು ಬಳಸಿ, ಮರೆಮಾಡಿದ ಅನ್ವಯಗಳಿಂದ ಇದನ್ನು ಮರುಸ್ಥಾಪಿಸಬಹುದು</string>
     <!-- Shown under the app a link was opened for -->
     <!-- Shown when the link was opened for the universal patches of a source, which no app is added with -->
     <!-- Asked when the link names an app of a source that is already added -->
@@ -51,6 +56,7 @@
     <!-- Pun on the saying "Out with the old, in with the new" -->
     <!-- Home Screen - Sources Management -->
     <!-- Which sources the sources page lists, each with what it keeps -->
+    <!-- %s is the name of the category the sources fall back to -->
     <!-- Under an app left out of a source that keeps its home screen card because the user has patched it -->
     <!-- Marks an app (not a patch) the source started supporting since its app list was last opened -->
     <!-- Under the Bring new apps switch in a source's app list, whichever way it is set. "It" is the patch source -->
@@ -69,6 +75,7 @@
     <!-- Home Screen - Dialog 4: Expert Mode Dialog -->
     <!-- Which build of an app with builds for several devices the patches are for, such as TV or Wear OS -->
     <!-- The same for the phone build, named as a common noun rather than by its mark -->
+    <!-- Heads the app versions that the patches listed under it are made for -->
     <!-- Home Screen - Home Sub-Dialogs -->
     <!-- Label of a footer button beside "Cancel". Keep it short, a longer one moves the buttons onto two rows -->
     <!-- "Build" here refers to a specific compiled version of the app (versionCode) -->
@@ -126,6 +133,7 @@
     <!-- %1$s is a holiday background name, such as Halloween. %2$s is a date, such as November 1 -->
     <!-- Settings - Appearance Tab - Theme -->
     <!-- Settings - Appearance Tab - Language Selector -->
+    <!-- The language that changelogs and patch descriptions, written in English, are translated into -->
     <!-- Settings - Appearance Tab - Interface Scale -->
     <!-- Settings - Appearance Tab - Screens Section -->
     <!-- Settings - Appearance Tab - App Icon Selector -->

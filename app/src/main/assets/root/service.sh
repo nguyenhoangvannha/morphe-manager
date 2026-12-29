@@ -29,9 +29,14 @@ log_msg() {
   echo "$*" >> "$log"
 }
 
-# The root manager shows the description, so it carries the outcome of this boot.
+# The root manager shows the description, so it carries the outcome of this boot. Most boots end
+# the same way and leave the file alone. A new one is synced before it replaces the file, as a crash
+# after an unsynced rename can leave the file at its length with nothing but zeros in it.
 set_status() {
-  sed -i "s|^description=.*|description=$1|" "$module_dir/module.prop"
+  module_prop="$module_dir/module.prop"
+  grep -qxF "description=$1" "$module_prop" && return
+  sed "s|^description=.*|description=$1|" "$module_prop" > "$module_prop.tmp" &&
+    sync && mv -f "$module_prop.tmp" "$module_prop"
 }
 
 # Logs why the patched APK was not mounted, shows it on the module and stops.
@@ -95,12 +100,15 @@ unmount_from_zygote_namespaces() {
 # A previous patched APK counts too, it shows up marked deleted once a new one replaced it.
 # Hundreds of processes share a few namespaces, and forking for each of them takes seconds.
 # The candidates are found in single passes instead, and one per namespace is entered.
+# In a container with its own /proc, Android tools fail to find themselves there and crash in a
+# loop, so it is skipped.
 replace_other_mounts() {
   mount_source="${base_path#/data}"
   for pid in $(grep -F " $stock_path " /proc/[0-9]*/mountinfo 2>/dev/null |
     grep -vF " $mount_source $stock_path " |
     sed 's|/mountinfo:.*|/ns/mnt|' | sort -u | xargs -r stat -Lc '%i %n' 2>/dev/null |
     sort -u -k1,1 | cut -d/ -f3); do
+    [ -e "/proc/$pid/root/proc/self/exe" ] || continue
     mountinfo="/proc/$pid/mountinfo"
     sources="$(grep -F " $stock_path " "$mountinfo" | cut -d' ' -f4 | grep -vxF "$mount_source")" ||
       continue

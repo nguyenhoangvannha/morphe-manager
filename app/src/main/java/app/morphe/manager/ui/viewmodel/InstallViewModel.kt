@@ -18,14 +18,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.morphe.manager.R
 import app.morphe.manager.data.room.apps.installed.InstallType
+import app.morphe.manager.domain.apk.AppDataResolver
+import app.morphe.manager.domain.apk.PM
+import app.morphe.manager.domain.apk.PackageOwner
 import app.morphe.manager.domain.installer.*
 import app.morphe.manager.domain.repository.InstalledAppRepository
 import app.morphe.manager.domain.repository.OriginalApkRepository
 import app.morphe.manager.domain.manager.AfterPatching
 import app.morphe.manager.domain.manager.PreferencesManager
 import app.morphe.manager.notification.OngoingContent
+import app.morphe.manager.notification.UserMessages
 import app.morphe.manager.service.ForegroundWork
-import app.morphe.manager.ui.screen.shared.UserMessages
 import app.morphe.manager.util.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
@@ -137,6 +140,18 @@ class InstallViewModel(
     )
 
     /**
+     * A mount install about to put back an older stock version of [label] than the one installed.
+     * Android keeps the app data across the downgrade, which an app that migrated it when updating
+     * may no longer open. [proceed] starts the same install again with the downgrade allowed.
+     */
+    data class MountDowngradeState(
+        val label: String,
+        val installedVersion: String,
+        val stockVersion: String,
+        val proceed: () -> Unit
+    )
+
+    /**
      * Mount operation state.
      */
     enum class MountOperation { UNMOUNTING, MOUNTING }
@@ -162,6 +177,10 @@ class InstallViewModel(
         private set
 
     var showInstallerSelectionDialog by mutableStateOf(false)
+        private set
+
+    /** A mount install stopped until the user allows the stock app it restores to be older. */
+    var mountDowngradeDialog by mutableStateOf<MountDowngradeState?>(null)
         private set
 
     /** Installs one after another through this installer, see [InstallQueue]. */
@@ -245,7 +264,7 @@ class InstallViewModel(
 
             try {
                 // APK metadata reads parse the archive on disk; keep them off the main thread
-                val (packageInfo, existingInfo) = withContext(Dispatchers.IO) {
+                val [packageInfo, existingInfo] = withContext(Dispatchers.IO) {
                     val pi = pm.requirePackageInfo(outputFile, PackageManager.GET_META_DATA or PackageManager.GET_PERMISSIONS)
                     pi to pm.getPackageInfo(pi.packageName)
                 }
@@ -376,8 +395,8 @@ class InstallViewModel(
 
         when (result) {
             InstallResult.Success -> {
-                onPersistApp(targetPackageName, plan.installType)
-                handleInstallSuccess(targetPackageName)
+                val recorded = onPersistApp(targetPackageName, plan.installType)
+                handleInstallSuccess(targetPackageName, recorded)
                 external?.let { messages.show(R.string.installer_external_success, it.installerLabel) }
             }
             is InstallResult.Conflict -> handleConflict(targetPackageName, result.message)
@@ -408,7 +427,8 @@ class InstallViewModel(
         inputIsTemporary: Boolean,
         packageName: String,
         onPersistApp: suspend (String, InstallType) -> Boolean,
-        waitForStockInstall: Boolean = false
+        waitForStockInstall: Boolean = false,
+        allowDowngrade: Boolean = false
     ) {
         if (installState is InstallState.Installing) return
 
@@ -417,6 +437,7 @@ class InstallViewModel(
         launchInstall(R.string.mounting_ellipsis) {
             currentInstallType = InstallType.MOUNT
             installState = InstallState.Installing()
+            var recorded = false
             var recordCreated = false
             // Until the new module is staged, a failure leaves the one already there untouched
             val hadModule = runCatching { rootInstaller.hasModuleCopies(packageName) }.getOrDefault(false)
@@ -489,6 +510,18 @@ class InstallViewModel(
                     }
                 }
 
+                // The stock app is installed again with downgrades allowed, so an older one only goes
+                // over a newer install once the user agrees to it
+                val retry = {
+                    installMount(
+                        outputFile, inputFile, inputIsTemporary, packageName, onPersistApp,
+                        waitForStockInstall, allowDowngrade = true
+                    )
+                }
+                if (!allowDowngrade && stopsForDowngrade(label, stockInfo, stockCandidate?.info, retry)) {
+                    return@launchInstall
+                }
+
                 // Install as root. The build is recorded once the module is staged, and before it
                 // is switched in, so the record never trails what the module mounts at boot
                 rootInstaller.install(
@@ -501,8 +534,8 @@ class InstallViewModel(
                     onStage = { installState = InstallState.Installing(it) },
                     onStaged = {
                         val hadRecord = installedAppRepository.get(packageName) != null
-                        onPersistApp(packageInfo.packageName, InstallType.MOUNT)
-                        recordCreated = !hadRecord
+                        recorded = onPersistApp(packageInfo.packageName, InstallType.MOUNT)
+                        recordCreated = recorded && !hadRecord
                         moduleStaged = true
                     }
                 )
@@ -516,7 +549,7 @@ class InstallViewModel(
                 if (inputIsTemporary) inputFile?.delete()
 
                 // Success
-                handleInstallSuccess(packageName)
+                handleInstallSuccess(packageName, recorded)
 
             } catch (e: Exception) {
                 Log.e(TAG, "Mount install failed", e)
@@ -547,13 +580,20 @@ class InstallViewModel(
      * Puts a mount another version replaced back from the copies its root module keeps, for an app
      * whose saved builds are gone, see [RootInstaller.restoreFromModule].
      */
-    fun restoreMountFromModule(packageName: String, version: String) {
+    fun restoreMountFromModule(packageName: String, version: String, allowDowngrade: Boolean = false) {
         if (installState is InstallState.Installing) return
 
         launchInstall(R.string.mounting_ellipsis) {
             currentInstallType = InstallType.MOUNT
             installState = InstallState.Installing()
             try {
+                if (!allowDowngrade) {
+                    val installed = withContext(Dispatchers.IO) { pm.getPackageInfo(packageName) }
+                    val stock = rootInstaller.moduleStockInfo(packageName)
+                    val label = installed?.let { with(pm) { it.label() } } ?: packageName
+                    val retry = { restoreMountFromModule(packageName, version, allowDowngrade = true) }
+                    if (stopsForDowngrade(label, installed, stock, retry)) return@launchInstall
+                }
                 rootInstaller.restoreFromModule(packageName, version) { installState = InstallState.Installing(it) }
                 installState = InstallState.Installing(MountStage.MOUNTING)
                 rootInstaller.mount(packageName)
@@ -564,6 +604,37 @@ class InstallViewModel(
                 handleInstallError(mountFailureMessage(e))
             }
         }
+    }
+
+    /**
+     * Whether a mount install stops at [mountDowngradeDialog], as [stock] it installs with downgrades
+     * allowed is older than the [installed] app. The install ends Ready, and [retry] starts it again
+     * once the user agrees, rather than holding its foreground work while the dialog waits.
+     */
+    private fun stopsForDowngrade(
+        label: String,
+        installed: PackageInfo?,
+        stock: PackageInfo?,
+        retry: () -> Unit
+    ): Boolean {
+        if (installed == null || stock == null || pm.getVersionCode(stock) >= pm.getVersionCode(installed)) return false
+        Log.i(TAG, "Mount restores an older stock version of ${installed.packageName} - asking first")
+        mountDowngradeDialog = MountDowngradeState(
+            label = label,
+            installedVersion = installed.versionName ?: "unknown",
+            stockVersion = stock.versionName ?: "unknown",
+            proceed = retry
+        )
+        installState = InstallState.Ready
+        return true
+    }
+
+    /** Answers [mountDowngradeDialog], starting the mount install again when [proceed]. */
+    fun answerMountDowngrade(proceed: Boolean) {
+        val dialog = mountDowngradeDialog ?: return
+        // Started before the dialog goes, so the install queue never sees a Ready without it
+        if (proceed) dialog.proceed()
+        mountDowngradeDialog = null
     }
 
     private fun mountFailureMessage(e: Exception): String = when (e) {
@@ -911,11 +982,13 @@ class InstallViewModel(
         return matchingInfo
     }
 
-    private fun handleInstallSuccess(packageName: String) {
+    /** Reports [packageName] as installed, and tells the user when no record of it was [recorded]. */
+    private fun handleInstallSuccess(packageName: String, recorded: Boolean = true) {
         selectedInstallerToken = null
         installedPackageName = packageName
         appDataResolver.invalidate(packageName)
         installState = InstallState.Installed(packageName)
+        if (!recorded) messages.show(R.string.install_app_not_recorded, long = true)
     }
 
     private fun handleInstallError(message: String) {
@@ -993,8 +1066,8 @@ class InstallViewModel(
         val owned = withContext(Dispatchers.IO) {
             holders.map { it to (pm.packageOwner(it.packageName) ?: PackageOwner.USER) }
         }
-        val (next, owner) = owned.firstOrNull { (_, owner) -> owner == PackageOwner.USER } ?: owned.first()
-        val labels = withContext(Dispatchers.IO) { owned.map { (info, _) -> with(pm) { info.label() } } }
+        val [next, owner] = owned.firstOrNull { [_, owner] -> owner == PackageOwner.USER } ?: owned.first()
+        val labels = withContext(Dispatchers.IO) { owned.map { [info, _] -> with(pm) { info.label() } } }
         return InstallState.Conflict(next.packageName, owner = owner, permissionHolders = labels)
     }
 

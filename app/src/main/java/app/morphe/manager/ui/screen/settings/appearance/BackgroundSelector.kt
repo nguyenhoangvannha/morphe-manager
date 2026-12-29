@@ -13,10 +13,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import app.morphe.manager.R
+import app.morphe.manager.domain.manager.BackgroundType
+import app.morphe.manager.domain.manager.RandomInterval
 import app.morphe.manager.ui.screen.shared.*
 import app.morphe.manager.ui.theme.SeasonalEvent
 import app.morphe.manager.ui.theme.backgroundOver
-import app.morphe.manager.ui.viewmodel.RandomInterval
 import com.composables.icons.materialsymbols.MaterialSymbols
 import com.composables.icons.materialsymbols.rounded.*
 import java.time.format.DateTimeFormatter
@@ -114,9 +115,9 @@ fun DialogHostScope.BackgroundPickerDialog(
         // spacedBy gap would vanish in one frame while the surrounding block is still shrinking
         Column {
             // The dialog shows what the app shows, so a running event explains why that is not the pick
-            FoldingVisibility(visible = shownBackground != selectedBackground && seasonalNotice != null) {
+            FoldingContent(value = seasonalNotice.takeIf { shownBackground != selectedBackground }) {
                 Notice(
-                    text = seasonalNotice.orEmpty(),
+                    text = it,
                     icon = MaterialSymbols.Rounded.Celebration,
                     tone = SemanticTone.Primary,
                     density = NoticeDensity.Compact,

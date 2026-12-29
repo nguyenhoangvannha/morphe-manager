@@ -36,27 +36,31 @@ import com.composables.icons.materialsymbols.MaterialSymbols
 import com.composables.icons.materialsymbols.rounded.Public
 
 /**
- * The row of [SourceTab]s a dialog moves between its sources by. The open tab is marked by a fill
- * of its own rather than a line under it, and the row fades out at an end it runs past, so there
- * is plainly more to scroll to.
+ * The row of [SourceTab]s a dialog moves between the pages of [state] by, each drawn by [tab] with
+ * whether it is open and what opens it. The open tab is marked by a fill of its own rather than a
+ * line under it, and the row fades out at an end it runs past, so there is plainly more to scroll to.
  */
 @Composable
 fun SourceTabRow(
-    selectedTabIndex: Int,
+    state: SourcePagerState,
     modifier: Modifier = Modifier,
-    tabs: @Composable () -> Unit
+    tab: @Composable (index: Int, selected: Boolean, onClick: () -> Unit) -> Unit
 ) {
+    val openIndex = state.openIndex
     val scroll = rememberScrollState()
     SecondaryScrollableTabRow(
-        selectedTabIndex = selectedTabIndex,
+        selectedTabIndex = openIndex,
         modifier = modifier.horizontalScrollFade(scroll),
         scrollState = scroll,
         edgePadding = 0.dp,
         indicator = {},
         divider = {},
-        containerColor = Color.Transparent,
-        tabs = tabs
-    )
+        containerColor = Color.Transparent
+    ) {
+        state.uids.indices.forEach { index ->
+            tab(index, index == openIndex) { state.open(index) }
+        }
+    }
 }
 
 /**
@@ -91,6 +95,12 @@ fun SourceTab(
         animationSpec = tween(Defaults.ANIMATION_DURATION),
         label = "source_tab_fill"
     )
+    val borderColor by animateColorAsState(
+        // Neutral while closed, as the faint fill alone blends into a black background
+        targetValue = appAccentBorder(accent.takeIf { selected }),
+        animationSpec = tween(Defaults.ANIMATION_DURATION),
+        label = "source_tab_border"
+    )
 
     val contentColor by animateColorAsState(
         targetValue = when {
@@ -109,6 +119,7 @@ fun SourceTab(
         modifier = Modifier
             .padding(end = Defaults.SpaceSmall)
             .background(fill, Defaults.PillShape)
+            .cardBorder(CardBorder.of(borderColor), Defaults.PillShape)
             .shapedSelectable(Defaults.PillShape, selected = selected, role = Role.Tab, onClick = onClick)
             .padding(horizontal = Defaults.SpaceMedium, vertical = Defaults.SpaceSmall),
         verticalAlignment = Alignment.CenterVertically,

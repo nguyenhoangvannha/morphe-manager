@@ -5,6 +5,7 @@
 
 package app.morphe.manager.ui.screen.home
 
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -19,9 +20,10 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.zIndex
 import app.morphe.manager.domain.manager.HomeAppCategoryViewMode
+import app.morphe.manager.notification.UserMessages
 import app.morphe.manager.ui.model.HomeAppItem
 import app.morphe.manager.ui.screen.shared.DragHandle
-import app.morphe.manager.ui.screen.shared.UserMessages
+import app.morphe.manager.ui.screen.shared.moved
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.ReorderableLazyListState
 
@@ -35,6 +37,17 @@ import sh.calvin.reorderable.ReorderableLazyListState
 // Headers and cards are laid out differently, so the list only reuses a slot for its own kind
 private const val HEADER_CONTENT_TYPE = "header"
 private const val APP_CARD_CONTENT_TYPE = "app_card"
+internal const val PLACEHOLDER_CONTENT_TYPE = "placeholder"
+
+/**
+ * Row animation of the list. The first rows take over from the placeholders at once, as the two
+ * fading through each other would show the skeleton behind the text.
+ */
+private fun Modifier.animatedAppRow(itemScope: LazyItemScope, state: HomeAppsSectionState): Modifier =
+    with(itemScope) {
+        if (state.isLoading) this@animatedAppRow.animateItem(fadeInSpec = null)
+        else this@animatedAppRow.animateItem()
+    }
 
 /** Cards while reordering: only drag handles are live, taps just adjust the selection. */
 internal fun LazyListScope.reorderableAppCards(
@@ -135,11 +148,11 @@ internal fun LazyListScope.groupedAppCards(
                             appActions.onToggleSourceGroupCollapsed(sourceUid)
                         } else {
                             // null id = uncategorized bucket
-                            appActions.onToggleCategoryCollapsed(group.id)
+                            appActions.categories.toggleCollapsed(group.id)
                         }
                     },
                     onLongPress = headerLongPress,
-                    modifier = Modifier.animateItem(),
+                    modifier = Modifier.animatedAppRow(this, state),
                     dragHandle = dragHandle
                 )
             }
@@ -197,7 +210,7 @@ internal fun LazyListScope.groupedAppCards(
                             state.toggleInGroup(item.id, groupKey, requester)
                         }
                     },
-                    modifier = Modifier.animateItem().bringIntoViewRequester(requester)
+                    modifier = Modifier.animatedAppRow(this, state).bringIntoViewRequester(requester)
                 )
             }
         }
@@ -226,14 +239,12 @@ internal fun LazyListScope.flatAppCards(
         // Moves the card one step and reports where it landed, so a screen reader user hears
         // the result of an action they cannot see
         fun moveBy(offset: Int, announcePosition: Int) {
-            val current = state.localOrder.toMutableList()
+            val current = state.localOrder
             val from = current.indexOf(item.id)
             val target = from + offset
             if (from < 0 || target !in current.indices) return
-            val moved = current.removeAt(from)
-            current.add(target, moved)
-            state.localOrder = current
-            appActions.onSaveOrder(current)
+            state.localOrder = current.moved(from, target)
+            appActions.onSaveOrder(state.localOrder)
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             onMoveAnnouncement(
                 moveAnnouncementFormat.format(item.displayName, from + announcePosition, current.size)
@@ -270,7 +281,7 @@ internal fun LazyListScope.flatAppCards(
                 { moveBy(offset = 1, announcePosition = 2) }
             } else null,
             modifier = Modifier
-                .animateItem()
+                .animatedAppRow(this, state)
                 .bringIntoViewRequester(requester)
                 .then(
                     if (index == 0 && onboardingState != null)
